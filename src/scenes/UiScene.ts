@@ -98,6 +98,9 @@ export class UiScene extends Phaser.Scene {
     });
   }
 
+  /** Welches Spezial-Symbol das HUD gerade zeigt (anfangs die Schleuder, wie bei der Erzeugung). */
+  private specialShown: SpecialItem | null = 'sling';
+
   update(): void {
     const held = this.controls.held(), l = this.layout;
     const show = (this.touchDevice || this.controls.touchSeen) && !this.editing;
@@ -108,7 +111,10 @@ export class UiScene extends Phaser.Scene {
     this.action.setVisible(showAction).setTexture(roundButtonKey('action', l.action.r, held.action));
     this.controls.setActionVisible(showAction);
     this.hud.special.setVisible(special !== null);
-    if (special !== null) this.hud.special.setTexture(special === 'sling' ? 'iSling' : 'iCrampon');
+    if (special !== null && special !== this.specialShown) { // Textur nur beim Wechsel setzen, nicht in jedem Bild
+      this.hud.special.setTexture(special === 'sling' ? 'iSling' : 'iCrampon');
+      this.specialShown = special;
+    }
     if (this.mode === 'map') this.updateMapInfo();
     else this.updateHud();
   }

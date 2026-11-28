@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { worldTextureKeys } from './world-keys.ts';
+import { BAKED_WORLDS, worldTextureKeys } from './world-keys.ts';
+import { LEVELS } from '../levels/index.ts';
+import { parseLevel } from '../core/level.ts';
 
 describe('worldTextureKeys', () => {
   it('Welt 1 und 2 haben eigene Kachel- und Hintergrundschlüssel', () => {
@@ -19,5 +21,14 @@ describe('worldTextureKeys', () => {
     expect(() => worldTextureKeys(99)).toThrow();
     expect(() => worldTextureKeys(1.5)).toThrow();
     expect(() => worldTextureKeys(99, 'burg')).toThrow();
+  });
+  it('eine Welt ohne gebackene Texturen ist ein Fehler, auch wenn die Palette existiert', () => {
+    expect(() => worldTextureKeys(3)).toThrow(/Unbekannte Welt 3/);
+  });
+  it('jedes Level liegt in einer gebackenen Welt', () => {
+    expect([...BAKED_WORLDS]).toEqual([1, 2]);
+    for (const [id, text] of Object.entries(LEVELS)) {
+      expect(BAKED_WORLDS as readonly number[], id).toContain(parseLevel(id, text).world);
+    }
   });
 });

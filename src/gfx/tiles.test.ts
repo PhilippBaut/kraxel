@@ -42,15 +42,14 @@ describe('Eis-Kacheln', () => {
     expect(GROUND_TILES[groundTileIndex(s, 2, 2)]).toBe('fill'); // Eis darüber, Boden daneben
     expect(GROUND_TILES[groundTileIndex(s, 3, 1)]).toBe('top');  // Eis links daneben: keine Seitenkante
   });
-  it('die Eiskachel gibt es in den Welten 1 und 2 und unterscheidet sich vom Boden', () => {
-    for (const w of [WORLDS[0], WORLDS[1]]) {
-      const t = buildGroundTileset(w);
-      expect(tile(t, GROUND_TILES.length)).not.toBe(tile(t, 0));
-      expect(tile(t, GROUND_TILES.length + 4)).not.toBe(tile(t, 4));
-      // oberste Zeile ist die dunkle Umrandung, darunter Glanz
-      expect(t[0].slice(128 + 32, 128 + 48).every((c) => c === 'o')).toBe(true);
-      expect(t[1].slice(128 + 32, 128 + 48).some((c) => c === 'W')).toBe(true);
-    }
+  it('die Eiskachel unterscheidet sich vom Boden und ist in jeder Welt dieselbe (das Tileset ignoriert die Palette, die Farben kommen erst beim Backen)', () => {
+    const t = buildGroundTileset(WORLDS[0]);
+    expect(buildGroundTileset(WORLDS[1])).toEqual(t);
+    expect(tile(t, GROUND_TILES.length)).not.toBe(tile(t, 0));
+    expect(tile(t, GROUND_TILES.length + 4)).not.toBe(tile(t, 4));
+    // oberste Zeile ist die dunkle Umrandung, darunter Glanz
+    expect(t[0].slice(128 + 32, 128 + 48).every((c) => c === 'o')).toBe(true);
+    expect(t[1].slice(128 + 32, 128 + 48).some((c) => c === 'W')).toBe(true);
   });
 });
 

@@ -11,7 +11,7 @@ import { loadSave, safeStorage, withLastNode, writeSave, type SaveData } from '.
 import { enterable, nodeAtPoint, nodeEdelweiss, nodeById, nodeOpen, pathOpen, pickDirection, route, withoutOpened, worldCleared, type MapNode, type MapPath } from '../core/worldmap.ts';
 import { GLYPH_H } from '../gfx/font.ts';
 import { OutlinedText } from '../gfx/pixel-text.ts';
-import { helmName, type SpriteName } from '../gfx/sprites.ts';
+import { crampName, helmName, type SpriteName } from '../gfx/sprites.ts';
 import type { Controls } from '../input/controls.ts';
 import { zoneAt } from '../input/touch.ts';
 import { LEVELS } from '../levels/index.ts';
@@ -239,7 +239,8 @@ export class MapScene extends Phaser.Scene {
   // ------------------------------------------------------------ Kraxel
 
   private figureTexture(frame: SpriteName): string {
-    const run = this.registry.get('run') as { helm: boolean } | undefined;
+    const run = this.registry.get('run') as { helm: boolean; special: string | null } | undefined;
+    if (run?.special === 'crampons') return crampName(frame); // Steigeisen schließen den Helm ein
     return run?.helm ? helmName(frame) : frame;
   }
 

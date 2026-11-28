@@ -66,6 +66,8 @@ export function createPlayer(cx: number, cy: number): PlayerState {
  * Steht Kraxel auf Eis? Maßgeblich ist die Kachel unter der Fußmitte; liegt die Mitte genau auf einer Kachelgrenze,
  * gilt die rechte Kachel (`floor`, wie bei `primaryCell` und `padUnderFeet`). Die Reihe ist wie in `isOnGround`
  * höchstens 1 px unter den Füßen. Steigeisen sind hier nicht berücksichtigt (das tut die Bewegung).
+ * Randregel (gewollt, durch Test festgehalten): liegt die Fußmitte über Luft, ist es kein Eis. Die letzten Pixel vor einer
+ * Eiskante haben also Steinreibung, ein langsames Rutschen bleibt auf der Kante stehen statt hinunterzugleiten.
  */
 export function onIce(p: PlayerState, grid: TileGrid): boolean {
   if (!p.grounded) return false;
@@ -118,6 +120,9 @@ function stepFree(p: PlayerState, input: InputFrame, dir: number, grid: TileGrid
     p.climbLeft = climbBudgetOf(p, t);
     updateRun(p, dir, t, dt);
   }
+
+  // Rutschig nur ohne Steigeisen und mit Eis unter der Fußmitte; einmal je Schritt, für Bewegung und Haltung.
+  const ice = p.grounded && p.special !== 'crampons' && onIce(p, grid);
 
   // Modus für diesen Schritt bestimmen: Kraxeln vor Wandrutschen vor normal.
   const prevMode = p.mode;
@@ -172,7 +177,7 @@ function stepFree(p: PlayerState, input: InputFrame, dir: number, grid: TileGrid
     }
   }
   if (p.mode !== 'climb') {
-    if (!overrideVx) skidding = moveHorizontal(p, dir, t, dt, p.grounded && p.special !== 'crampons' && onIce(p, grid));
+    if (!overrideVx) skidding = moveHorizontal(p, dir, t, dt, ice);
     // Hochhieven zu Ende bringen: weiter zur Wand schieben. Wegdrücken oder Landen beendet es.
     if (p.mantleTimer > 0) {
       p.mantleTimer = Math.max(0, p.mantleTimer - dt);
@@ -209,6 +214,7 @@ function stepFree(p: PlayerState, input: InputFrame, dir: number, grid: TileGrid
   else if (p.mode === 'wallSlide') p.anim = 'wallSlide';
   else if (!p.grounded) p.anim = b.vy < 0 ? 'jump' : 'fall';
   else if (skidding) p.anim = 'skid';
+  else if (ice && dir === 0 && Math.abs(b.vx) >= 1) p.anim = 'idle'; // gleitet aufrecht, die Beine laufen nicht
   else if (Math.abs(b.vx) < 1) p.anim = 'idle';
   else p.anim = Math.abs(b.vx) > t.walkSpeed + 1 ? 'run' : 'walk';
 

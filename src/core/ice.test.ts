@@ -168,6 +168,67 @@ describe('Eisphysik', () => {
   });
 });
 
+describe('Eis: Haltung beim Gleiten', () => {
+  it('nach dem Loslassen im Renntempo ist die Haltung auf Eis nie Lauf oder Gehen, solange er noch gleitet', () => {
+    const p = standing(20, T.runSpeed);
+    const g = flat('I');
+    const sampler = new InputSampler();
+    let gliding = 0;
+    for (let i = 0; i < 600 && p.body.vx > 0; i++) {
+      stepPlayer(p, sampler.sample(held({})), g, T, STEP);
+      if (p.body.vx >= 1) {
+        gliding++;
+        expect(p.anim, `Schritt ${i} vx ${p.body.vx}`).toBe('idle');
+      }
+    }
+    expect(gliding).toBeGreaterThan(60); // er glitt wirklich lange
+  });
+
+  it('Umdrehen auf Eis zeigt weiter die Bremshaltung', () => {
+    const p = standing(20, T.runSpeed);
+    const g = flat('I');
+    const sampler = new InputSampler();
+    stepPlayer(p, sampler.sample(held({ left: true })), g, T, STEP);
+    expect(p.anim).toBe('skid');
+  });
+
+  it('auf Stein bleibt es beim Auslaufen bei Lauf, dann Gehen', () => {
+    const p = standing(20, T.runSpeed);
+    const g = flat('#');
+    const sampler = new InputSampler();
+    const seen = new Set<string>();
+    for (let i = 0; i < 60; i++) {
+      stepPlayer(p, sampler.sample(held({})), g, T, STEP);
+      seen.add(p.anim);
+    }
+    expect(seen.has('run') || seen.has('walk')).toBe(true);
+  });
+
+  it('mit Steigeisen gleitet er nicht, die Haltung folgt dem Tempo wie auf Stein', () => {
+    const p = standing(20, T.runSpeed);
+    p.special = 'crampons';
+    const sampler = new InputSampler();
+    stepPlayer(p, sampler.sample(held({})), flat('I'), T, STEP);
+    expect(['run', 'walk']).toContain(p.anim);
+  });
+});
+
+describe('Eiskante: Randregel (festgehalten)', () => {
+  it('Loslassen im Renntempo 5 Kacheln vor der Eiskante lässt Kraxel auf der Fläche stehen, nicht abstürzen', () => {
+    // Eisfläche Spalten 0-9, danach Luft; Kante bei x = 160. Sobald die Fußmitte über Luft liegt, zählt das nicht mehr als Eis
+    // (Steinreibung, gewollt: nachsichtig am Rand). Gemessen: aus Renntempo, 80 px vor der Kante losgelassen, kommt Kraxel
+    // mit der Fußmitte etwa 2 px über der Kante zum Stehen, stützt sich aber noch mit dem hinteren Fuß und fällt nicht.
+    const g = gridFrom([...Array(10).fill('.'.repeat(12)), 'I'.repeat(10) + '..']);
+    const p = standing(0, T.runSpeed);
+    p.body.x = 160 - PLAYER_W - 80;
+    runPlayer(p, g, [[{}, 600]]);
+    expect(p.grounded).toBe(true);
+    expect(p.body.vx).toBe(0);
+    expect(p.body.y + p.body.h).toBe(160);
+    expect(p.body.x).toBeLessThan(160); // der Körper liegt noch zum Teil auf der Fläche
+  });
+});
+
 describe('onIce: Kachel unter der Fußmitte', () => {
   // Reihe 10: Spalten 0-1 Eis, ab Spalte 2 Stein (Grenze bei x = 32)
   const iceLeft = gridFrom([...Array(10).fill('.'.repeat(8)), 'II######']);

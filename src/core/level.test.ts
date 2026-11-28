@@ -129,26 +129,64 @@ describe('Übungsplatz: Eis-Abschnitt', () => {
     return cx + 1;
   })();
 
-  /** Läuft mit echten Eingaben auf die Wand zu und versucht, hinaufzukommen; `tap`: Sprung tippen statt halten. */
-  function tryWall(crampons: boolean, tap: boolean): boolean {
-    const s = createGame(lv);
-    s.player.helm = true;
-    if (crampons) s.player.special = 'crampons';
-    placePlayer(s, wallCx - 4, lv.height - 5);
-    const script: Script = [];
-    for (let i = 0; i < 40; i++) script.push([{ right: true, up: true, jump: tap ? i % 2 === 0 : true }, 10]);
+  const goalCx = lv.spawns.find((sp) => sp.kind === 'goal')!.cx;
+
+  /** Erreicht Kraxel nach `frames` Schritten die Seite hinter der Wand? */
+  function overWall(s: ReturnType<typeof createGame>, script: Script): boolean {
     runGame(s, script);
     return s.player.body.x > wallRight * TILE;
   }
+  function fresh(crampons: boolean) {
+    const s = createGame(lv);
+    s.player.helm = true;
+    if (crampons) s.player.special = 'crampons';
+    return s;
+  }
+  /** Zur Wand gehen, stehen bleiben, dann Sprung + hoch + rechts gedrückt halten; `wait`: Stehzeit vor dem Sprung. */
+  function standingClimb(crampons: boolean, wait: number): boolean {
+    const s = fresh(crampons);
+    placePlayer(s, wallCx - 1, lv.height - 5);
+    return overWall(s, [[{ right: true }, 30], [{}, wait], [{ right: true, up: true, jump: true }, 370]]);
+  }
+  /** Anlauf von `startCx` aus, Sprung + hoch + rechts nach `jumpAt` Schritten Laufen. */
+  function runUpClimb(crampons: boolean, startCx: number, jumpAt: number): boolean {
+    const s = fresh(crampons);
+    placePlayer(s, startCx, lv.height - 5);
+    return overWall(s, [[{ right: true }, jumpAt], [{ right: true, up: true, jump: true }, 400 - jumpAt]]);
+  }
 
-  it('hat eine hohe Wand, die ohne Steigeisen nicht zu schaffen ist', () => {
+  it('hat eine hohe Wand, die ohne Steigeisen nie zu schaffen ist (Stand und Anlauf)', () => {
     expect(wallCx).toBeGreaterThan(0);
-    expect(tryWall(false, false)).toBe(false);
-    expect(tryWall(false, true)).toBe(false);
+    for (let wait = 10; wait < 90; wait += 4) expect(standingClimb(false, wait), `Stand ${wait}`).toBe(false);
+    for (const startCx of [wallCx - 23, wallCx - 20, wallCx - 16, wallCx - 12, wallCx - 8, wallCx - 4, wallCx - 2]) {
+      for (let j = 1; j < 200; j += 3) expect(runUpClimb(false, startCx, j), `Anlauf ${startCx}/${j}`).toBe(false);
+    }
   });
 
-  it('die hohe Wand ist mit Steigeisen zu schaffen', () => {
-    expect(tryWall(true, false)).toBe(true);
+  it('die hohe Wand ist mit Steigeisen aus dem Stand immer zu schaffen', () => {
+    for (let wait = 10; wait < 90; wait += 4) expect(standingClimb(true, wait), `Stand ${wait}`).toBe(true);
+  });
+
+  it('Sackgasse ausgeschlossen: ohne Helm und Spezial-Item gibt die Helm-Kiste vor dem Eis den Helm, die T-Kiste dann die Steigeisen, und der Turm geht', () => {
+    const hCx = [...lv.crates].filter(([, c]) => c.kind === 'item' && c.item === 'helm').map(([i]) => i % lv.width).filter((cx) => cx >= iceCols[0]! - 12 && cx < iceCols[0]!);
+    expect(hCx.length).toBe(1);
+    const tCx = [...lv.crates].filter(([, c]) => c.kind === 'item' && c.item === 'crampons').map(([i]) => i % lv.width)[0]!;
+    const s = createGame(lv); // ohne Helm, ohne Spezial-Item (Zustand nach Tod oder Verlust)
+    expect([s.player.helm, s.player.special]).toEqual([false, null]);
+    // Boden vor dem Eis: Steht Kraxel darunter, trifft ein normaler Sprung die Kiste von unten.
+    placePlayer(s, hCx[0]!, lv.height - 5);
+    runGame(s, [[{ jump: true }, 12], [{}, 40], [{ right: true }, 100]]); // Item steigt auf, läuft vom Kistendach; Kraxel läuft ihm nach
+    expect(s.player.helm).toBe(true);
+    expect(s.player.special).toBeNull();
+    // Weiter über das Eis bis unter die T-Kiste, springen, Steigeisen holen.
+    placePlayer(s, tCx, lv.height - 5);
+    runGame(s, [[{ jump: true }, 12], [{}, 40], [{ right: true }, 100]]);
+    expect(s.player.special).toBe('crampons');
+    expect(s.player.helm).toBe(true);
+    // Zur Wand und hinauf.
+    placePlayer(s, wallCx - 1, lv.height - 5);
+    expect(overWall(s, [[{ right: true }, 30], [{}, 20], [{ right: true, up: true, jump: true }, 370]])).toBe(true);
+    expect(wallRight).toBeLessThan(goalCx);
   });
 });
 

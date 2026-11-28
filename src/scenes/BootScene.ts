@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { registerTextures } from '../gfx/textures.ts';
+import { BAKED_WORLDS } from '../gfx/world-keys.ts';
 
 /** Startet das Titelbild. Mit `?level=` geht es direkt ins Spiel, mit `?map` auf die Weltkarte, mit `?galerie` in die Galerie. */
 export class BootScene extends Phaser.Scene {
@@ -8,7 +9,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
-    registerTextures(this, [1, 2]);
+    registerTextures(this, BAKED_WORLDS);
     const params = new URLSearchParams(window.location.search);
     if (params.has('galerie')) {
       this.scene.start('gallery');

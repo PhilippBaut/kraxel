@@ -63,6 +63,16 @@ describe('sprites', () => {
     }
   });
 
+  it('Helm- und Steigeisen-Namen aus der Nachschlagetabelle sind die alten Namen', () => {
+    for (const f of KRAXEL_FRAMES) {
+      expect(helmName(f)).toBe(f + 'Helm');
+      expect(crampName(f)).toBe(f + 'HelmCramp');
+      expect(S[helmName(f)], f).toBeDefined();
+      expect(S[crampName(f)], f).toBeDefined();
+    }
+    expect(helmName('crate')).toBe('crateHelm'); // Fallback für Bilder außerhalb der Tabelle
+  });
+
   it('Gipfelkreuz ist 5 Kacheln hoch', () => {
     expect(S.cross.length).toBe(80);
   });

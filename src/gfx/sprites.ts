@@ -34,13 +34,17 @@ export function platformSprite(art: 'stamm' | 'stein', width: number): SpriteNam
 /** Bachwasser: Bilder der Oberfläche (zwei Wellenbilder im Wechsel) und der Tiefe. */
 export const WATER_TOP_FRAMES: readonly SpriteName[] = ['waterTop1', 'waterTop2'];
 
+/** Namen der Helm- und Steigeisen-Bilder, einmal berechnet: der Zeichenpfad schlägt sie nach, statt jedes Bild Text zu verketten. */
+const HELM_NAMES = new Map<string, string>(KRAXEL_NAMES.map((n) => [n, n + 'Helm']));
+const CRAMP_NAMES = new Map<string, string>(KRAXEL_NAMES.map((n) => [n, n + 'HelmCramp']));
+
 export function helmName(frame: SpriteName): string {
-  return frame + 'Helm';
+  return HELM_NAMES.get(frame) ?? frame + 'Helm';
 }
 
 /** Kraxel mit Steigeisen: Helm-Variante mit Zacken unter den Stiefeln (Steigeisen schließen den Helm ein). */
 export function crampName(frame: SpriteName): string {
-  return frame + 'HelmCramp';
+  return CRAMP_NAMES.get(frame) ?? frame + 'HelmCramp';
 }
 
 // ---------------------------------------------------------------- Kraxel
