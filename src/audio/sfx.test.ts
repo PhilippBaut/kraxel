@@ -135,3 +135,23 @@ describe('Boss-Klänge', () => {
     expect(soundsForEvents([{ type: 'bossHit', hits: 1 }])).toEqual(['bossHit']);
   });
 });
+
+describe('soundsForEvents nach Welt', () => {
+  const warn: GameEvent = { type: 'rockWarn', cx: 1, cy: 1 };
+  const brk: GameEvent = { type: 'rockBreak', cx: 1, cy: 1 };
+  it('Welt 2 klirrt und splittert statt zu grollen', () => {
+    expect(soundsForEvents([warn], 2)).toEqual(['icicleWarn']);
+    expect(soundsForEvents([brk], 2)).toEqual(['icicleBreak']);
+  });
+  it('Welt 1 und ohne Angabe bleiben beim bisherigen Klang', () => {
+    expect(soundsForEvents([warn], 1)).toEqual(['rumble']);
+    expect(soundsForEvents([warn])).toEqual(['rumble']);
+    expect(soundsForEvents([brk], 1)).toEqual(['rockBreak']);
+    expect(soundsForEvents([brk])).toEqual(['rockBreak']);
+  });
+  it('die Eis-Klänge sind definiert und unterscheiden sich von den Fels-Klängen', () => {
+    for (const n of ['icicleWarn', 'icicleBreak'] as const) expect(SOUND_DEFS[n]).toBeDefined();
+    expect(JSON.stringify(SOUND_DEFS.icicleWarn)).not.toBe(JSON.stringify(SOUND_DEFS.rumble));
+    expect(JSON.stringify(SOUND_DEFS.icicleBreak)).not.toBe(JSON.stringify(SOUND_DEFS.rockBreak));
+  });
+});

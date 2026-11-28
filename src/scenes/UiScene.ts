@@ -65,6 +65,7 @@ export class UiScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.specialShown = 'sling'; // Phaser nutzt die Szene wieder; die neu erzeugte HUD-Textur ist wieder die Schleuder
     this.controls = this.registry.get('controls') as Controls;
     ensurePanelPattern(this);
     this.panel = this.add.tileSprite(0, 0, 4, 8, PATTERN_KEY).setOrigin(0);

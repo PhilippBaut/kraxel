@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAKED_WORLDS, worldTextureKeys } from './world-keys.ts';
+import { BAKED_WORLDS, hazardTextureKeys, worldTextureKeys } from './world-keys.ts';
 import { LEVELS } from '../levels/index.ts';
 import { parseLevel } from '../core/level.ts';
 
@@ -30,5 +30,15 @@ describe('worldTextureKeys', () => {
     for (const [id, text] of Object.entries(LEVELS)) {
       expect(BAKED_WORLDS as readonly number[], id).toContain(parseLevel(id, text).world);
     }
+  });
+});
+
+describe('hazardTextureKeys', () => {
+  it('Welt 1: Bachwasser und Felsbrocken; Welt 2: Eiswasser und Eiszapfen', () => {
+    expect(hazardTextureKeys(1)).toEqual({ waterTop: ['waterTop1', 'waterTop2'], water: 'water', rock: 'fallRock', debris: 'debris' });
+    expect(hazardTextureKeys(2)).toEqual({ waterTop: ['iceWaterTop1', 'iceWaterTop2'], water: 'iceWater', rock: 'icicle', debris: 'iceDebris' });
+  });
+  it('unbekannte Welt fällt auf Welt 1 zurück (wie Welt 1 der Standard ist)', () => {
+    expect(hazardTextureKeys(7).rock).toBe('fallRock');
   });
 });

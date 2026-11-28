@@ -11,3 +11,9 @@ export function worldTextureKeys(world: number, style?: 'burg'): { tiles: string
   if (style === 'burg') return { tiles: 'tiles-burg', bg: (layer) => `bg-burg-${layer}` };
   return { tiles: `tiles-w${world}`, bg: (layer) => `bg-w${world}-${layer}` };
 }
+
+/** Schlüssel für Wasser, Deckenbrocken und Splitter je Welt: Welt 2 hat Eiswasser, Eiszapfen und Eissplitter, alles andere Bach und Fels. */
+export function hazardTextureKeys(world: number): { waterTop: readonly [string, string]; water: string; rock: string; debris: string } {
+  if (world === 2) return { waterTop: ['iceWaterTop1', 'iceWaterTop2'], water: 'iceWater', rock: 'icicle', debris: 'iceDebris' };
+  return { waterTop: ['waterTop1', 'waterTop2'], water: 'water', rock: 'fallRock', debris: 'debris' };
+}

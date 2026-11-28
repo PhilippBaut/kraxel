@@ -233,7 +233,7 @@ export class PlayScene extends Phaser.Scene {
       const input = this.controls.sample();
       const events = stepGame(this.state, input, this.tuning, { x: this.cam.x, w: this.viewSize.w }, STEP);
       this.worldView.handle(events);
-      for (const n of soundsForEvents(events)) this.sfx.play(n);
+      for (const n of soundsForEvents(events, this.state.level.world)) this.sfx.play(n);
       if (events.some((e) => e.type === 'respawn')) {
         this.worldView.rebuild(this.state);
         this.cam = createCamera(this.state.player, this.viewSize, this.levelPx); // Kamera springt zum Neustart

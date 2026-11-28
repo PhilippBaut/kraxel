@@ -22,7 +22,7 @@ describe('sprites', () => {
   });
 
   it('Umrandung wird nirgends am Rand abgeschnitten (kein Farbpixel am Rasterrand)', () => {
-    const TILES = new Set(['groundTop', 'groundFill', 'iceTop', 'iceFill', 'burgTop', 'burgFill', 'arenaDoor', 'waterTop1', 'waterTop2', 'water']); // Kacheln füllen die Zelle bis zum Rand
+    const TILES = new Set(['groundTop', 'groundFill', 'iceTop', 'iceFill', 'burgTop', 'burgFill', 'arenaDoor', 'waterTop1', 'waterTop2', 'water', 'iceWaterTop1', 'iceWaterTop2', 'iceWater']); // Kacheln füllen die Zelle bis zum Rand
     const bad: string[] = [];
     for (const [name, g] of Object.entries(S)) {
       if (TILES.has(name)) continue;
@@ -199,5 +199,25 @@ describe('Murmelkönig und Arena', () => {
   });
   it('die Tür ist undurchsichtig (eine feste Zelle)', () => {
     expect(text('arenaDoor').join('')).not.toContain('.');
+  });
+});
+
+describe('Eiswelt-Gefahren', () => {
+  it('Eiszapfen ist 16×16, schmal, dunkel umrandet und nur aus Palettenzeichen', () => {
+    expect([S.icicle.length, S.icicle[0].length]).toEqual([16, 16]);
+    for (const ch of S.icicle.flat()) expect(ch === '.' || ch in BASE).toBe(true);
+    const widths = S.icicle.map((r) => r.filter((c) => c !== '.').length);
+    expect(Math.max(...widths)).toBeLessThanOrEqual(10);
+    expect(widths[15]).toBeLessThanOrEqual(2); // Spitze unten
+    expect(S.icicle.flat().filter((c) => c === 'o').length).toBeGreaterThan(20); // Umriss
+  });
+  it('Eiswasser hat Oberflächenbilder und Tiefe wie das Bachwasser, mit anderen Farben', () => {
+    for (const [ice, water] of [['iceWaterTop1', 'waterTop1'], ['iceWaterTop2', 'waterTop2'], ['iceWater', 'water']] as const) {
+      expect([S[ice].length, S[ice][0].length]).toEqual([16, 16]);
+      expect(text(ice)).not.toEqual(text(water));
+    }
+  });
+  it('Eissplitter gibt es und sehen anders aus als Felssplitter', () => {
+    expect(text('iceDebris')).not.toEqual(text('debris'));
   });
 });

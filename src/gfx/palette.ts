@@ -12,6 +12,8 @@ export const BASE: Readonly<Record<string, string>> = Object.freeze({
   J: '#a8693a', j: '#6e4122', m: '#e6ecf5', n: '#6b7a99', O: '#ff6a2a', w: '#9aa6bd',
   /** Tiefes Bachwasser. */
   N: '#1f6fb0',
+  /** Eiswasser: Türkis und kühles Blau (Welt 2). */
+  e: '#37cfc4', f: '#2b8fc0',
 });
 
 export type TileLetter = 'G' | 'g' | 'l' | 'D' | 'd' | 'p';

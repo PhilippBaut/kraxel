@@ -18,7 +18,7 @@ export type SpriteName =
   | 'beetle' | 'beetleFlat' | 'snail' | 'stone' | 'cloud' | 'groundTop' | 'groundFill'
   | 'pebble' | 'leafPad'
   | 'log' | 'log3' | 'log4' | 'stoneSlab' | 'stoneSlab3' | 'stoneSlab4' | 'waterTop1' | 'waterTop2' | 'water'
-  | 'iCrystal' | 'iEdel' | 'iEdelOff' | 'iHead' | 'iSling' | 'iCrampon' | 'cross' | 'crossGold' | 'cairn' | 'cairnFlag' | 'debris' | 'fallRock'
+  | 'iCrystal' | 'iEdel' | 'iEdelOff' | 'iHead' | 'iSling' | 'iCrampon' | 'cross' | 'crossGold' | 'cairn' | 'cairnFlag' | 'debris' | 'fallRock' | 'icicle' | 'iceDebris' | 'iceWaterTop1' | 'iceWaterTop2' | 'iceWater'
   | (typeof BOSS_NAMES)[number] | 'bossMound' | 'bossStone' | 'bossStars' | 'arenaDoor' | 'burgTop' | 'burgFill' | 'iceTop' | 'iceFill';
 
 export const KRAXEL_FRAMES: readonly SpriteName[] = KRAXEL_NAMES;
@@ -30,9 +30,6 @@ export function platformSprite(art: 'stamm' | 'stein', width: number): SpriteNam
   const base = art === 'stamm' ? 'log' : 'stoneSlab';
   return (width === 2 ? base : `${base}${width}`) as SpriteName;
 }
-
-/** Bachwasser: Bilder der Oberfläche (zwei Wellenbilder im Wechsel) und der Tiefe. */
-export const WATER_TOP_FRAMES: readonly SpriteName[] = ['waterTop1', 'waterTop2'];
 
 /** Namen der Helm- und Steigeisen-Bilder, einmal berechnet: der Zeichenpfad schlägt sie nach, statt jedes Bild Text zu verketten. */
 const HELM_NAMES = new Map<string, string>(KRAXEL_NAMES.map((n) => [n, n + 'Helm']));
@@ -566,6 +563,34 @@ function waterDeep(): PixelGrid {
   return g;
 }
 
+/** Eiswasser, Oberfläche: wie das Bachwasser, aber hellblau und türkis, mit weißen Eisschollen, die zwischen den Bildern wandern. */
+function iceWaterTop(frame: 0 | 1): PixelGrid {
+  const g = grid(16, 16);
+  const crest = [1, 0, 0, 1, 2, 2, 1, 1];
+  for (let x = 0; x < 16; x++) {
+    const top = crest[(x + frame * 4) % 8];
+    for (let y = top; y < 16; y++) {
+      g[y][x] = y === top ? 'W' : y === top + 1 ? 'X' : y >= 12 && (x + y) % 2 === 0 ? 'f' : y >= 7 ? 'f' : 'e';
+    }
+  }
+  // Eisschollen: flache helle Platten an der Oberfläche, Glanzpunkte darauf.
+  for (const [x0, w, y] of [[(1 + frame * 7) % 16, 4, 3], [(9 + frame * 7) % 16, 3, 5]] as const) {
+    for (let i = 0; i < w; i++) { g[y][(x0 + i) % 16] = 'm'; g[y + 1][(x0 + i) % 16] = 'X'; }
+    g[y][x0 % 16] = 'W';
+  }
+  return g;
+}
+
+/** Eiswasser, Tiefe: dunkleres Blau mit türkisen Schlieren und einzelnen Eissplittern. */
+function iceWaterDeep(): PixelGrid {
+  const g = grid(16, 16);
+  rect(g, 0, 0, 15, 15, 'f');
+  for (const [x, y, len] of [[2, 3, 4], [9, 6, 3], [5, 10, 5], [12, 13, 3], [0, 14, 2]] as const) rect(g, x, y, x + len - 1, y, 'e');
+  put(g, [[3, 2], [10, 5], [6, 9]], 'X');
+  put(g, [[13, 8], [1, 11]], 'm');
+  return g;
+}
+
 function stone(): PixelGrid {
   const g = grid(16, 16);
   rect(g, 0, 0, 15, 15, 'o'); rect(g, 1, 1, 14, 14, 'M');
@@ -634,6 +659,26 @@ const DEBRIS = [
   '..onnnno',
   '...oooo.',
   '........',
+];
+
+/** Eiszapfen (16×16): schmal und spitz nach unten, hellblau mit weißem Glanz links, dunkel umrandet, damit er vor dem hellen Eis steht. */
+const ICICLE = [
+  '....oooooooo....',
+  '....oWmXXxxo....',
+  '....oWmXXXxo....',
+  '....oWXXXxxo....',
+  '.....oWXXxo.....',
+  '.....oWXXxo.....',
+  '.....oWmXxo.....',
+  '......oWxo......',
+  '......oWxo......',
+  '......oWxo......',
+  '......oXxo......',
+  '.......oo.......',
+  '.......oo.......',
+  '.......oo.......',
+  '.......oo.......',
+  '........o.......',
 ];
 
 /** Deckenbrocken (12×12) für den Steinschlag: rundlicher Fels, hell oben links, Schatten unten rechts, ein Riss. */
@@ -733,6 +778,8 @@ export function buildSprites(): Record<string, PixelGrid> {
     groundTop: groundTop(), groundFill: groundFill(), iceTop: iceTop(), iceFill: iceFill(),
     iCrystal: strs(I_CRYSTAL), iEdel, iEdelOff: recolor(iEdel, { V: 'w', Y: 'w' }), iHead: strs(I_HEAD), iSling: strs(I_SLING), iCrampon: strs(I_CRAMPON),
     cross: crossGrid, crossGold: recolor(crossGrid, { J: 'Q', j: 'q' }), cairn: base, cairnFlag: cairnFlag(base), debris: strs(DEBRIS), fallRock: strs(FALL_ROCK),
+    icicle: strs(ICICLE), iceDebris: recolor(strs(DEBRIS), { M: 'X', m: 'W', n: 'x' }),
+    iceWaterTop1: iceWaterTop(0), iceWaterTop2: iceWaterTop(1), iceWater: iceWaterDeep(),
     ...(buildBossSprites() as Record<'bossMound' | 'bossStone' | 'bossStars' | 'arenaDoor' | 'burgTop' | 'burgFill' | (typeof BOSS_NAMES)[number], PixelGrid>),
   };
   return { ...sprites, ...helmets, ...cramps };

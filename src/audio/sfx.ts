@@ -3,7 +3,7 @@
 import type { GameEvent } from '../core/types.ts';
 
 export type SoundName = 'jump' | 'wallJump' | 'bump' | 'crate' | 'crystal' | 'item' | 'powerUp' | 'stomp' | 'pound' | 'rockBreak'
-  | 'hurt' | 'death' | 'checkpoint' | 'edelweiss' | 'extraLife' | 'goal' | 'select' | 'shoot' | 'sparkle' | 'bounce' | 'rumble'
+  | 'hurt' | 'death' | 'checkpoint' | 'edelweiss' | 'extraLife' | 'goal' | 'select' | 'shoot' | 'sparkle' | 'bounce' | 'rumble' | 'icicleWarn' | 'icicleBreak'
   | 'bossDig' | 'bossPop' | 'bossHit' | 'bossDefeated' | 'bossThrow' | 'doorSlam';
 
 /** Eine Note: Frequenz f (Hz), optional gleitend nach f2, Dauer d (s). Bei Rauschen zählt nur d. */
@@ -39,6 +39,9 @@ export const SOUND_DEFS: Readonly<Record<SoundName, SoundDef>> = {
   sparkle: { wave: 'sine', vol: 0.75, notes: [{ f: 1200, f2: 2400, d: 0.08 }, { f: 1900, f2: 950, d: 0.08 }, { f: 1500, f2: 3000, d: 0.14 }, { f: 2600, f2: 2000, d: 0.12 }] },
   // Steinschlag-Vorwarnung: tiefes, unruhiges Grollen, rund 0,6 s.
   rumble: { wave: 'sawtooth', vol: 0.55, notes: [{ f: 70, f2: 48, d: 0.15 }, { f: 62, f2: 44, d: 0.15 }, { f: 72, f2: 46, d: 0.15 }, { f: 58, f2: 38, d: 0.15 }] },
+  // Eiszapfen: Warnung klirrt hoch und hell (Glasklingeln), Aufprall splittert (kurzes, helles Rauschen mit Klirren).
+  icicleWarn: { wave: 'triangle', vol: 0.5, notes: [{ f: 1320, f2: 1480, d: 0.07 }, { f: 1760, f2: 1568, d: 0.07 }, { f: 1396, f2: 1568, d: 0.07 }, { f: 1976, f2: 1760, d: 0.07 }, { f: 1568, f2: 1318, d: 0.1 }] },
+  icicleBreak: { wave: 'square', vol: 0.5, notes: [{ f: 2200, f2: 900, d: 0.04 }, { f: 0, d: 0.1 }, { f: 1700, f2: 600, d: 0.05 }] },
   // Murmelkönig: Scharren beim Eingraben (drei kurze Rauschstöße), Sprung aus dem Boden (Schwung hoch, Plumps),
   // Treffer (knurrendes Aua, absteigend), Niederlage (traurig fallende Töne), Steinwurf (kurzes Pfeifen), Tür (dumpfer Schlag).
   bossDig: { wave: 'noise', vol: 0.5, notes: [{ f: 0, d: 0.07 }, { f: 0, d: 0.07 }, { f: 0, d: 0.07 }] },
@@ -60,12 +63,16 @@ export const EVENT_SOUND: Readonly<Partial<Record<GameEvent['type'], SoundName>>
   arenaClose: 'doorSlam', bossDig: 'bossDig', bossPop: 'bossPop', bossHit: 'bossHit', bossDefeated: 'bossDefeated', bossThrow: 'bossThrow',
 };
 
+/** Abweichende Klänge in Welt 2 (Eiswelt). */
+const ICE_EVENT_SOUND: Readonly<Partial<Record<GameEvent['type'], SoundName>>> = { rockWarn: 'icicleWarn', rockBreak: 'icicleBreak' };
+
 /**
  * Klänge für die Events eines Schritts: jeder Klang höchstens einmal (kein Stapeln bei Doppel-Stomp),
  * bei einem Ziel entfällt extraLife (nur die Fanfare), beim Enzian entfällt powerUp (nur das Funkeln),
  * beim Sieg über den Murmelkönig entfällt bossHit (nur das Sieg-Motiv).
+ * In Welt 2 sind `R` Eiszapfen: Warnung und Aufprall klingen nach Klirren und Splittern statt nach Grollen und Brocken.
  */
-export function soundsForEvents(events: readonly GameEvent[]): SoundName[] {
+export function soundsForEvents(events: readonly GameEvent[], world = 1): SoundName[] {
   const hasGoal = events.some((e) => e.type === 'goal');
   const hasEnzian = events.some((e) => e.type === 'enzianStart');
   const hasDefeated = events.some((e) => e.type === 'bossDefeated');
@@ -74,7 +81,7 @@ export function soundsForEvents(events: readonly GameEvent[]): SoundName[] {
     if (hasDefeated && e.type === 'bossHit') continue;
     if (hasGoal && e.type === 'extraLife') continue;
     if (hasEnzian && e.type === 'powerUp') continue;
-    const n = EVENT_SOUND[e.type];
+    const n = (world === 2 ? ICE_EVENT_SOUND[e.type] : undefined) ?? EVENT_SOUND[e.type];
     if (n !== undefined && !out.includes(n)) out.push(n);
   }
   return out;
