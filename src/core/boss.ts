@@ -11,8 +11,8 @@ import type { Body, GameEvent } from './types.ts';
 
 /** Warten, Eingraben, Hügel (Erdhügel läuft zu Kraxel), Beben an der Stelle, Herausspringen, Benommen (verwundbar), Steinwurf, besiegt. */
 export type BossPhase = 'wait' | 'dig' | 'mound' | 'tremble' | 'pop' | 'stunned' | 'throw' | 'defeated';
-/** `t`: Zeit in der Phase. `moundX`: Mitte des Hügels (px). `invuln`: Schonzeit nach einem Treffer. `throwsLeft`: noch nicht geworfene Steine. `floorY`: Unterkante des Körpers am Boden. */
-export interface BossState { phase: BossPhase; t: number; hits: number; body: Body; moundX: number; invuln: number; throwsLeft: number; rocks: Body[]; floorY: number }
+/** `t`: Zeit in der Phase. `moundX`: Mitte des Hügels (px). `invuln`: Schonzeit nach einem Treffer. `flash`: Restzeit des weißen Trefferblitzes (s), unabhängig von der Schonzeit. `throwsLeft`: noch nicht geworfene Steine. `floorY`: Unterkante des Körpers am Boden. */
+export interface BossState { phase: BossPhase; t: number; hits: number; body: Body; moundX: number; invuln: number; flash: number; throwsLeft: number; rocks: Body[]; floorY: number }
 
 export const BOSS_SIZE = 32;
 export const BOSS_HITS = 3;
@@ -32,6 +32,8 @@ export const BOSS_THROW_GAP = 0.4;
 /** Schonfrist am Anfang des Steinwurfs: Berührung tut noch nicht weh, der erste Stein ist noch nicht los (Kraxel kann sich lösen). */
 export const BOSS_THROW_GRACE = 0.2;
 export const BOSS_INVULN = 0.8;
+/** Weißer Trefferblitz nach einem Treffer (s). Er ist kürzer als die Schonzeit, die bei einem frühen Treffer bis 1,2 s reicht. */
+export const BOSS_FLASH = 0.12;
 /** So lange liegt der besiegte Murmelkönig sichtbar da; erst danach erscheint das Gipfelkreuz (sonst überlagern sich Sieg und Ziel). */
 export const BOSS_LIE = 1.6;
 const GRAVITY = 900;
@@ -47,7 +49,7 @@ const EPS = 1e-9;
 export function createBoss(sp: EntitySpawn): BossState {
   const floorY = (sp.cy + 1) * TILE;
   return {
-    phase: 'wait', t: 0, hits: 0, invuln: 0, throwsLeft: 0, rocks: [], floorY,
+    phase: 'wait', t: 0, hits: 0, invuln: 0, flash: 0, throwsLeft: 0, rocks: [], floorY,
     body: { x: sp.cx * TILE, y: floorY - BOSS_SIZE, w: BOSS_SIZE, h: BOSS_SIZE, vx: 0, vy: 0 },
     moundX: sp.cx * TILE + BOSS_SIZE / 2,
   };
@@ -113,6 +115,7 @@ export function stepBoss(s: GameState, dt: number, t: Tuning = DEFAULT_TUNING, j
   if (!b || !s.arena?.closed) return [];
   const events: GameEvent[] = [];
   b.invuln = Math.max(0, b.invuln - dt);
+  b.flash = Math.max(0, b.flash - dt);
   events.push(...stepStones(s, b, dt, t));
   if (s.phase !== 'playing') return events;
   stepPhase(s, b, s.arena, dt, events);
@@ -212,6 +215,7 @@ function touch(s: GameState, b: BossState, t: Tuning, jumpHeld: boolean): GameEv
   if (b.invuln > 0) return events; // Schonzeit: kein zweiter Treffer
   b.hits += 1;
   b.invuln = Math.max(BOSS_INVULN, BOSS_STUN_TIME - b.t); // er blinkt bis zum Ende der Benommenheit: ein Treffer je Benommenheit
+  b.flash = BOSS_FLASH;
   events.push({ type: 'bossHit', hits: b.hits });
   if (b.hits >= BOSS_HITS) {
     b.phase = 'defeated';

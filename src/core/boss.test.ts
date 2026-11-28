@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STEP, TILE } from '../config.ts';
-import { BOSS_LIE, createBoss, stepBoss, summitSpawn } from './boss.ts';
+import { BOSS_FLASH, BOSS_LIE, createBoss, stepBoss, summitSpawn } from './boss.ts';
 import type { BossPhase } from './boss.ts';
 import { killPlayer, respawn, stepGame } from './game.ts';
 import type { GameState } from './game.ts';
@@ -332,6 +332,17 @@ describe('Murmelkönig: Treffer', () => {
     expect(boss(s).invuln).toBeLessThanOrEqual(1.2); // früh getroffen: bis zum Ende der 1,2 s Benommenheit
     expect(s.player.body.vy).toBeLessThan(0);
     expect(types(events)).not.toContain('hurt');
+  });
+  it('früher Treffer: der weiße Blitz dauert nur BOSS_FLASH, die Schonzeit läuft danach weiter', () => {
+    const s = arena();
+    setPhase(s, 'stunned');
+    dropOnHead(s);
+    until(s, () => boss(s).hits > 0, 60);
+    expect(boss(s).t, 'früh getroffen').toBeLessThanOrEqual(0.1 + 1e-6);
+    expect(Math.abs(boss(s).flash - BOSS_FLASH), 'Blitz beginnt mit BOSS_FLASH').toBeLessThanOrEqual(STEP + 1e-9);
+    until(s, () => boss(s).flash <= 0, 60);
+    expect(boss(s).flash, 'Blitz ist vorbei').toBe(0);
+    expect(boss(s).invuln, 'die Schonzeit läuft noch').toBeGreaterThan(0);
   });
   it('die Schonzeit läuft ab; währenddessen zählt kein zweiter Treffer', () => {
     const s = arena();

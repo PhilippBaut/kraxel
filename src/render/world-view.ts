@@ -2,7 +2,7 @@
 // Liest den GameState nur, verändert ihn nie.
 import Phaser from 'phaser';
 import { TILE } from '../config.ts';
-import { BOSS_INVULN, BOSS_LIE, summitSpawn } from '../core/boss.ts';
+import { BOSS_LIE, summitSpawn } from '../core/boss.ts';
 import type { EnemyState } from '../core/enemies.ts';
 import type { GameState } from '../core/game.ts';
 import type { TileGrid } from '../core/grid.ts';
@@ -37,8 +37,8 @@ const RUMBLE_PX = 1;
 /** Käfer: alle 0,15 s wird gespiegelt, das gibt zwei Laufbilder. */
 const BEETLE_STEP_TIME = 0.15;
 const SHAKE_MS = 120, SHAKE_PX = 2;
-/** Murmelkönig: weißer Blitz nach einem Treffer (s), danach blinkt er bis zum Ende der Schonzeit; Eingraben wechselt nach DIG_SWITCH das Bild. */
-const BOSS_FLASH = 0.12, DIG_SWITCH = 0.2;
+/** Murmelkönig: Eingraben wechselt nach DIG_SWITCH das Bild. Der weiße Blitz nach einem Treffer kommt aus dem Kern (`flash`), danach blinkt er bis zum Ende der Schonzeit. */
+const DIG_SWITCH = 0.2;
 /** Besiegt: so lange liegt er da (s), ab BOSS_BLINK blinkt er, dann ist er weg. */
 const BOSS_BLINK = 0.8;
 /** Die Arenatür fällt in DOOR_DROP s von oben herab. */
@@ -387,7 +387,7 @@ export class WorldView {
     else if (b.phase === 'throw') frame = 'bossThrow';
     else if (b.phase === 'defeated') frame = 'bossDown';
     let shown = !underground;
-    const flash = b.phase !== 'defeated' && b.invuln > BOSS_INVULN - BOSS_FLASH;
+    const flash = b.phase !== 'defeated' && b.flash > 0;
     if (b.phase === 'defeated') shown = b.t < BOSS_LIE && (b.t < BOSS_BLINK || Math.floor(b.t * 14) % 2 === 0);
     else if (b.invuln > 0 && !flash) shown = shown && Math.floor(b.invuln * 15) % 2 === 0;
     img.setVisible(shown).setTexture(frame).setPosition(cx, feetY)
