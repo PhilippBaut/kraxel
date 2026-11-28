@@ -18,7 +18,11 @@ const spawnsOf = (kind: string) => lv.spawns.filter((sp) => sp.kind === kind);
 const crateCols = (item: string) => [...lv.crates].filter(([, c]) => c.kind === 'item' && c.item === item).map(([i]) => i % lv.width);
 
 const iceCols = [...Array(lv.width).keys()].filter((cx) => at(cx, lv.height - 1) === Cell.Ice);
-const waterCols = [...Array(lv.width).keys()].filter((cx) => at(cx, lv.height - 1) === Cell.Water);
+/** Die erste Grube (zusammenhängende Wasserspalten); die Kette aus dünnem Eis weiter hinten ist eine eigene (siehe unten). */
+const waterCols = (() => {
+  const all = [...Array(lv.width).keys()].filter((cx) => at(cx, lv.height - 1) === Cell.Water);
+  return all.filter((cx, i) => cx === all[0]! + i);
+})();
 /** Erste Grube und die Eisfläche unmittelbar davor. */
 const pitStart = waterCols[0]!;
 const pitEnd = waterCols[waterCols.length - 1]! + 1; // erste Kachel hinter der Grube
@@ -196,6 +200,14 @@ describe('Übungsplatz Eis: Steigeisen und die hohe Wand', () => {
   });
 });
 
+/** Reihe der Bodenoberfläche, auch die der dünnen Eiszellen (Kraxel steht in Reihe `floor` darüber). */
+const surface = floor + 1;
+/** Kette aus dünnem Eis über Eiswasser (Reihe `surface`): Spalten von `chainStart` bis vor `chainEnd`, danach eine offene Wasserlücke. */
+const chain = [...Array(lv.width).keys()].filter((cx) => at(cx, surface) === Cell.ThinIce);
+const chainStart = chain[0]!;
+const chainEnd = chain[chain.length - 1]! + 1;
+const gapEnd = (() => { let cx = chainEnd; while (at(cx, surface) === Cell.Water) cx++; return cx; })(); // erste feste Spalte hinter der Lücke
+
 const WALL_CX = (() => { for (let cx = crateCols('crampons')[0]! + 1; cx < lv.width; cx++) if (at(cx, floor) === Cell.Ground && at(cx - 1, floor) === Cell.Empty) return cx; return -1; })();
 
 describe('Übungsplatz Eis: vom Start bis zum Ziel', () => {
@@ -206,9 +218,81 @@ describe('Übungsplatz Eis: vom Start bis zum Ziel', () => {
     drive(s, 1500, (_i, st) => {
       const b = st.player.body, mid = b.x + b.w / 2;
       const nearPit = mid > (pitStart - 1.5) * TILE && mid < pitStart * TILE;
+      const nearChain = mid > (chainEnd - 0.5) * TILE && mid < (chainEnd + 2.5) * TILE; // am Ende der Kette abspringen, Sprungtaste halten (volle Höhe)
       const nearWall = mid > (WALL_CX - 1.2) * TILE && mid < (WALL_CX + 6) * TILE;
-      return { right: true, jump: nearPit || nearWall, up: nearWall };
+      return { right: true, jump: nearPit || nearWall || nearChain, up: nearWall };
     });
     expect(s.phase).toBe('goal');
+  });
+});
+
+describe('Übungsplatz Eis: Kette aus dünnem Eis', () => {
+  const checkpointCx = spawnsOf('checkpoint')[0]!.cx;
+  const goalCx = spawnsOf('goal')[0]!.cx;
+  const gap = gapEnd - chainEnd;
+  /** Letzte Spalte, bei der noch Anlauf auf Fels ist; der Läufer startet hier, am Steinmännchen. */
+  const startCx = checkpointCx + 1;
+  const over = (s: GameState) => s.player.mode !== 'dead' && s.phase === 'playing' && s.player.body.x > gapEnd * TILE && s.player.grounded;
+  /** Absprung `lead` px vor dem Ende der Kette (negativ: danach). */
+  const jumpAt = (lead: number) => (_i: number, st: GameState): Partial<Held> => {
+    const b = st.player.body, edge = chainEnd * TILE - (b.x + b.w / 2);
+    return { right: true, jump: edge < lead && edge > -40 };
+  };
+  const maxProgress = (s: GameState) => Math.max(...s.thinIce.cells.map((k) => s.thinIce.progress[k]!));
+
+  it('Aufbau: mindestens 4 D in einer Reihe über Eiswasser, dahinter eine Lücke, vor und hinter fester Boden', () => {
+    expect(chain.length).toBeGreaterThanOrEqual(4);
+    expect(chain[chain.length - 1]! - chainStart + 1).toBe(chain.length); // zusammenhängend
+    for (const cx of chain) {
+      for (let cy = surface + 1; cy < lv.height; cy++) expect(at(cx, cy), `unter D ${cx}`).toBe(Cell.Water);
+      expect(at(cx, floor), `über D ${cx}`).toBe(Cell.Empty);
+    }
+    expect(at(chainStart - 1, surface)).toBe(Cell.Ground);
+    expect(at(gapEnd, surface)).toBe(Cell.Ground);
+    expect(gap).toBeGreaterThanOrEqual(4);
+  });
+  it('liegt hinter dem Steinmännchen und lässt vor dem Ziel mindestens 25 glatte Spalten für den Pinguin-Abschnitt', () => {
+    expect(chainStart).toBeGreaterThan(checkpointCx + 8); // Anlaufstrecke
+    expect(goalCx - gapEnd).toBeGreaterThanOrEqual(25);
+    for (let cx = gapEnd; cx < goalCx; cx++) {
+      expect(at(cx, lv.height - 1), `Boden ${cx}`).toBe(Cell.Ground);
+      for (let cy = 0; cy < lv.height - 4; cy++) expect(at(cx, cy), `frei ${cx}/${cy}`).toBe(Cell.Empty);
+    }
+  });
+  it('im Rennen geht es: Anlauf vom Steinmännchen, Absprung am Ende der Kette, keine Zelle bricht, viele Zeitpunkte', () => {
+    for (let lead = -2; lead <= 20; lead += 2) {
+      const s = createGame(lv);
+      placePlayer(s, startCx, floor);
+      let broke = 0;
+      const sampler = new InputSampler();
+      for (let i = 0; i < 400; i++) {
+        for (const e of stepGame(s, sampler.sample(held(jumpAt(lead)(i, s))), DEFAULT_TUNING, { x: 0, w: 512 }, STEP)) if (e.type === 'iceBreak') broke++;
+      }
+      expect(broke, `Absprung ${lead}`).toBe(0);
+      expect(maxProgress(s), `Absprung ${lead}`).toBeLessThan(0.5);
+      expect(over(s), `Absprung ${lead}`).toBe(true);
+    }
+  });
+  it('im Gehen nicht: wer nur im Gehtempo antippt (kürzer als die Laufverzögerung), springt zu kurz und fällt ins Eiswasser', () => {
+    for (let lead = -4; lead <= 30; lead += 2) {
+      const s = createGame(lv);
+      placePlayer(s, chainStart - 6, floor);
+      const sampler = new InputSampler();
+      let died = false;
+      for (let i = 0; i < 500 && !died; i++) {
+        const j = jumpAt(lead)(i, s);
+        stepGame(s, sampler.sample(held({ right: i % 33 < 25, jump: j.jump })), DEFAULT_TUNING, { x: 0, w: 512 }, STEP);
+        if (s.player.mode === 'dead') died = true;
+      }
+      expect(died, `Absprung ${lead}`).toBe(true);
+    }
+  });
+  it('wer auf der Kette stehen bleibt, dem bricht sie unter den Füßen weg, und er fällt ins Eiswasser', () => {
+    const s = createGame(lv);
+    placePlayer(s, chainStart + 1, floor);
+    const ev = runGame(s, [[{}, 40]]);
+    expect(ev.some((e) => e.type === 'iceBreak')).toBe(true);
+    runGame(s, [[{}, 60]]);
+    expect(s.phase === 'dying' || s.player.mode === 'dead').toBe(true);
   });
 });

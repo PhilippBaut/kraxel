@@ -18,6 +18,8 @@ import type { PickupState } from './pickups.ts';
 import { shoot, stepPebbles } from './pebbles.ts';
 import { createRocks, stepRocks } from './rockfall.ts';
 import type { FallingRock } from './rockfall.ts';
+import { breakThinIce, createThinIce, resetThinIce, stepThinIce } from './thin-ice.ts';
+import type { ThinIceState } from './thin-ice.ts';
 import type { Pebble } from './pebbles.ts';
 import { jumpGravity } from './tuning.ts';
 import type { Tuning } from './tuning.ts';
@@ -43,6 +45,8 @@ export interface GameState {
   pebbles: Pebble[]; pebbleCooldown: number;
   /** Brocken an der Decke (Steinschlag). */
   rocks: FallingRock[];
+  /** Dünnes Eis (Zeichen `D`): Stehzeit je Zelle; das Raster hält, welche Zellen schon gebrochen sind. */
+  thinIce: ThinIceState;
   /** Murmelkönig Grummel (Zeichen `X`) oder null. */
   boss: BossState | null;
   /** Bosskampf-Arena: ab `closed` ist die Tür (Spalte `x0 - 1`) fest und der Murmelkönig erwacht. */
@@ -93,7 +97,7 @@ export function createGame(level: LevelData, session: Session = createSession(),
     level, grid: TileGrid.fromLevel(level), crates: new Map(level.crates), multi: new Map(),
     player: createPlayer(level.start.cx, level.start.cy),
     pickups: initialPickups(level, session), enemies: initialEnemies(level), platforms: createPlatforms(level.platforms),
-    playerPrevBottom: 0, pebbles: [], pebbleCooldown: 0, rocks: createRocks(level.spawns),
+    playerPrevBottom: 0, pebbles: [], pebbleCooldown: 0, rocks: createRocks(level.spawns), thinIce: createThinIce(level),
     boss: initialBoss(level), arena: initialArena(level),
     checkpoint: -1, phase: 'playing', phaseTimer: 0, session, startSession: copySession(session),
     startHelm: opts.helm === true || (opts.special ?? null) !== null, startSpecial: opts.special ?? null,
@@ -141,6 +145,7 @@ export function respawn(s: GameState): void {
   s.enemies = initialEnemies(level);
   s.platforms = createPlatforms(level.platforms);
   s.rocks = createRocks(level.spawns);
+  resetThinIce(s.thinIce, s.grid); // das Raster ist neu; die Stehzeiten sind es noch nicht
   s.boss = initialBoss(level);
   s.arena = initialArena(level); // das Raster ist neu, die Tür also offen
   s.pebbles = [];
@@ -250,14 +255,16 @@ function stepDying(s: GameState, t: Tuning, dt: number): GameEvent[] {
   return [{ type: 'respawn' }];
 }
 
-/** Stampf-Landung: jeder Felsblock unter dem Körper bricht, von den Kisten (und allem anderen) nur die Hauptzelle.
+/** Stampf-Landung: jeder Felsblock und jede Zelle dünnes Eis unter dem Körper bricht, von den Kisten (und allem anderen) nur die Hauptzelle.
  *  Bleibt danach nichts Festes unter den Füßen, fällt Kraxel weiter statt in der Luft zu stehen. */
 function hitPoundCells(s: GameState, cells: Array<[number, number]>): GameEvent[] {
   if (cells.length === 0) return [];
   const events: GameEvent[] = [];
   const rocks = cells.filter(([cx, cy]) => s.grid.get(cx, cy) === Cell.Rock);
-  const others = cells.filter(([cx, cy]) => s.grid.get(cx, cy) !== Cell.Rock);
+  const thin = cells.filter(([cx, cy]) => s.grid.get(cx, cy) === Cell.ThinIce);
+  const others = cells.filter(([cx, cy]) => s.grid.get(cx, cy) !== Cell.Rock && s.grid.get(cx, cy) !== Cell.ThinIce);
   for (const [cx, cy] of rocks) events.push(...hitCell(s, cx, cy, 'above'));
+  for (const [cx, cy] of thin) events.push(...breakThinIce(s, cx, cy)); // Stampfen bricht dünnes Eis sofort
   const main = primaryCell(s.player.body, others);
   if (main) events.push(...hitCell(s, main[0], main[1], 'above'));
   const p = s.player;
@@ -309,6 +316,7 @@ export function stepGame(s: GameState, input: InputFrame, t: Tuning, view: ViewW
   const head = primaryCell(s.player.body, r.headCells);
   if (head) events.push(...hitCell(s, head[0], head[1], 'below'));
   events.push(...hitPoundCells(s, r.poundCells));
+  events.push(...stepThinIce(s, dt));
   stepBlocks(s, dt);
   events.push(...stepEnzian(s, t, dt));
   stepPickups(s.pickups, s.grid, dt, s.platforms);

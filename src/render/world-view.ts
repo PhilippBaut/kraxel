@@ -9,7 +9,9 @@ import type { TileGrid } from '../core/grid.ts';
 import type { PickupState } from '../core/pickups.ts';
 import type { PlatformState } from '../core/platforms.ts';
 import { ROCK_WARN_TIME } from '../core/rockfall.ts';
+import { thinIceStage } from '../core/thin-ice.ts';
 import { platformSprite } from '../gfx/sprites.ts';
+import { THIN_ICE_TEXTURES } from '../gfx/tiles.ts';
 import { hazardTextureKeys } from '../gfx/world-keys.ts';
 import { Cell } from '../core/types.ts';
 import type { GameEvent } from '../core/types.ts';
@@ -38,6 +40,8 @@ const DUST_COLORS = [0xe0d0b0, 0x8a7a62] as const;
 const ICE_DUST_COLORS = [0xffffff, 0x8fd3f5] as const;
 const ICICLE_DX = -2;
 const RUMBLE_PX = 1;
+/** Dünnes Eis: leicht durchscheinend; ein Riss lässt 3 Eiskörner rieseln, der Bruch 12 und vier Splitter. */
+const THIN_ICE_ALPHA = 0.85, CRACK_GRAINS = 3, BREAK_GRAINS = 12;
 /** Käfer: alle 0,15 s wird gespiegelt, das gibt zwei Laufbilder. */
 const BEETLE_STEP_TIME = 0.15;
 const SHAKE_MS = 120, SHAKE_PX = 2;
@@ -109,6 +113,8 @@ export class WorldView {
   /** Deckenbrocken in der Reihenfolge von `GameState.rocks`, Zeit des letzten Staubkorns je Brocken, Staubkörner und ihr Zähler. */
   private rocks: Image[] = [];
   private rockDustAt: number[] = [];
+  /** Bilder der Zellen mit dünnem Eis (Schlüssel wie `TileGrid.index`); der Riss kommt aus `GameState.thinIce`. */
+  private thinIce = new Map<number, Image>();
   private dust: Dust[] = [];
   private dustCount = 0;
   /** Steinmännchen nach Index; Kreuz am Ziel. */
@@ -147,6 +153,8 @@ export class WorldView {
     this.iceWorld = s.level.world === 2;
     for (const b of this.blocks.values()) b.img.destroy();
     this.blocks.clear();
+    for (const img of this.thinIce.values()) img.destroy();
+    this.thinIce.clear();
     for (const img of this.pickups) img.destroy();
     this.pickups = [];
     for (const img of this.platforms) img.destroy();
@@ -186,6 +194,7 @@ export class WorldView {
       for (let cx = 0; cx < g.width; cx++) {
         if (blockTexture(g.get(cx, cy))) this.addBlock(cx, cy);
         else if (g.get(cx, cy) === Cell.Water) this.addWater(cx, cy);
+        else if (g.get(cx, cy) === Cell.ThinIce) this.addThinIce(cx, cy);
       }
     }
   }
@@ -211,12 +220,12 @@ export class WorldView {
   }
 
   /** Eine Handvoll Erdstaub aus einer Quelle (Eingraben, Herausspringen, Aufprall). */
-  private burstDust(x: number, y: number, n: number, time: number): void {
+  private burstDust(x: number, y: number, n: number, time: number, colors: readonly number[] = DUST_COLORS): void {
     for (let i = 0; i < n; i++) {
       const k = this.dustCount++;
       this.dust.push({
         x: Math.round(x) + ((k * 5) % 21) - 10, y: Math.round(y) - ((k * 3) % 4), vx: (((k * 7) % 9) - 4) * 14, vy: -30 - ((k * 5) % 6) * 12,
-        start: time, color: DUST_COLORS[k % 2]!,
+        start: time, color: colors[k % 2]!,
       });
     }
   }
@@ -235,7 +244,12 @@ export class WorldView {
           if (e.fromCrate) this.pop(e.x, e.y, now);
           else this.sparkles.push({ x: Math.round(e.x), y: Math.round(e.y), start: now });
           break;
-        case 'rockBreak': this.breakRock(e.cx, e.cy, now); break;
+        case 'rockBreak': this.breakRock(e.cx, e.cy, now, this.hazard.debris); break;
+        case 'iceCrack': this.burstDust(e.cx * TILE + TILE / 2, e.cy * TILE + 4, CRACK_GRAINS, now, ICE_DUST_COLORS); break;
+        case 'iceBreak':
+          this.breakRock(e.cx, e.cy, now, 'iceDebris');
+          this.burstDust(e.cx * TILE + TILE / 2, e.cy * TILE + 4, BREAK_GRAINS, now, ICE_DUST_COLORS);
+          break;
         case 'bounce': this.bump(e.cx, e.cy, now); break;
         case 'rockWarn': {
           const cam = this.scene.cameras.main;
@@ -287,6 +301,7 @@ export class WorldView {
     this.syncEnemies(s.enemies, time);
     this.syncPebbles(s.pebbles);
     this.syncRocks(s, time, dt);
+    this.syncThinIce(s);
     this.syncBoss(s, time);
     this.syncPops(time);
     this.syncDebris(time, dt);
@@ -439,6 +454,26 @@ export class WorldView {
     this.blocks.set(this.grid.index(cx, cy), { img, bumpAt: -Infinity });
   }
 
+  private addThinIce(cx: number, cy: number): void {
+    // Die Platte ist dünn: darunter in derselben Zelle sieht man das Eiswasser statt der Grubenschattierung.
+    if (this.grid.get(cx, cy + 1) === Cell.Water) this.waterImages.push(this.scene.add.image(cx * TILE, cy * TILE, this.hazard.water).setOrigin(0).setDepth(DEPTH.water));
+    const img = this.scene.add.image(cx * TILE, cy * TILE, THIN_ICE_TEXTURES[0]).setOrigin(0).setDepth(DEPTH.block).setAlpha(THIN_ICE_ALPHA);
+    this.thinIce.set(this.grid.index(cx, cy), img);
+  }
+
+  /** Rissbild nach Stehzeit; gebrochene Zellen verschwinden (die Splitter kommen aus dem Ereignis). */
+  private syncThinIce(s: GameState): void {
+    for (const [key, img] of this.thinIce) {
+      if (this.grid.cells[key] !== Cell.ThinIce) {
+        img.destroy();
+        this.thinIce.delete(key);
+        continue;
+      }
+      const tex = THIN_ICE_TEXTURES[thinIceStage(s.thinIce.progress[key]!)];
+      if (img.texture.key !== tex) img.setTexture(tex);
+    }
+  }
+
   /** Oberfläche, wenn darüber kein Wasser liegt, sonst Tiefe. */
   private addWater(cx: number, cy: number): void {
     const top = this.grid.get(cx, cy - 1) !== Cell.Water;
@@ -545,9 +580,10 @@ export class WorldView {
     });
   }
 
-  private breakRock(cx: number, cy: number, now: number): void {
+  /** Vier Splitter aus der Zelle (`key`: Fels- oder Eissplitter). */
+  private breakRock(cx: number, cy: number, now: number, key: string): void {
     for (const [dx, dy, vx, vy] of DEBRIS_START) {
-      const img = this.scene.add.image(0, 0, this.hazard.debris).setDepth(DEPTH.fx).setFlipX(vx > 0);
+      const img = this.scene.add.image(0, 0, key).setDepth(DEPTH.fx).setFlipX(vx > 0);
       this.debris.push({ img, x: cx * TILE + dx, y: cy * TILE + dy, vx, vy, start: now });
     }
   }

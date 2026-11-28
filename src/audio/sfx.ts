@@ -4,7 +4,7 @@ import type { GameEvent } from '../core/types.ts';
 
 export type SoundName = 'jump' | 'wallJump' | 'bump' | 'crate' | 'crystal' | 'item' | 'powerUp' | 'stomp' | 'pound' | 'rockBreak'
   | 'hurt' | 'death' | 'checkpoint' | 'edelweiss' | 'extraLife' | 'goal' | 'select' | 'shoot' | 'sparkle' | 'bounce' | 'rumble' | 'icicleWarn' | 'icicleBreak'
-  | 'bossDig' | 'bossPop' | 'bossHit' | 'bossDefeated' | 'bossThrow' | 'doorSlam';
+  | 'iceCrack' | 'iceBreak' | 'bossDig' | 'bossPop' | 'bossHit' | 'bossDefeated' | 'bossThrow' | 'doorSlam';
 
 /** Eine Note: Frequenz f (Hz), optional gleitend nach f2, Dauer d (s). Bei Rauschen zählt nur d. */
 export interface SoundDef {
@@ -42,6 +42,9 @@ export const SOUND_DEFS: Readonly<Record<SoundName, SoundDef>> = {
   // Eiszapfen: Warnung klirrt hoch und hell (Glasklingeln), Aufprall splittert (kurzes, helles Rauschen mit Klirren).
   icicleWarn: { wave: 'triangle', vol: 0.5, notes: [{ f: 1320, f2: 1480, d: 0.07 }, { f: 1760, f2: 1568, d: 0.07 }, { f: 1396, f2: 1568, d: 0.07 }, { f: 1976, f2: 1760, d: 0.07 }, { f: 1568, f2: 1318, d: 0.1 }] },
   icicleBreak: { wave: 'square', vol: 0.5, notes: [{ f: 2200, f2: 900, d: 0.04 }, { f: 0, d: 0.1 }, { f: 1700, f2: 600, d: 0.05 }] },
+  // Dünnes Eis: leises, kurzes Knacken (zwei hohe Knackser) und Bersten (Glasklirren, dann tiefes Splittern).
+  iceCrack: { wave: 'square', vol: 0.22, notes: [{ f: 1800, f2: 1100, d: 0.025 }, { f: 0, d: 0.015 }, { f: 2300, f2: 1500, d: 0.02 }] },
+  iceBreak: { wave: 'noise', vol: 0.75, notes: [{ f: 0, d: 0.06 }, { f: 0, d: 0.08 }, { f: 0, d: 0.14 }] },
   // Murmelkönig: Scharren beim Eingraben (drei kurze Rauschstöße), Sprung aus dem Boden (Schwung hoch, Plumps),
   // Treffer (knurrendes Aua, absteigend), Niederlage (traurig fallende Töne), Steinwurf (kurzes Pfeifen), Tür (dumpfer Schlag).
   bossDig: { wave: 'noise', vol: 0.5, notes: [{ f: 0, d: 0.07 }, { f: 0, d: 0.07 }, { f: 0, d: 0.07 }] },
@@ -59,7 +62,7 @@ export const EVENT_SOUND: Readonly<Partial<Record<GameEvent['type'], SoundName>>
   powerUp: 'powerUp', stomp: 'stomp', enemyDefeated: 'stomp', poundLand: 'pound', rockBreak: 'rockBreak',
   hurt: 'hurt', death: 'death', checkpoint: 'checkpoint', edelweiss: 'edelweiss', extraLife: 'extraLife', goal: 'goal',
   // Der Kiesel-Treffer läuft über `enemyDefeated` (Stomp-Klang); das Zerplatzen an der Wand bleibt still.
-  shoot: 'shoot', bounce: 'bounce', enzianStart: 'sparkle', rockWarn: 'rumble',
+  shoot: 'shoot', bounce: 'bounce', enzianStart: 'sparkle', rockWarn: 'rumble', iceCrack: 'iceCrack', iceBreak: 'iceBreak',
   arenaClose: 'doorSlam', bossDig: 'bossDig', bossPop: 'bossPop', bossHit: 'bossHit', bossDefeated: 'bossDefeated', bossThrow: 'bossThrow',
 };
 

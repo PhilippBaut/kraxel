@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { TileGrid } from '../core/grid.ts';
 import { parseLevel } from '../core/level.ts';
-import { GROUND_TILES, ICE_TILES, groundTileIndex, buildGroundTileset } from './tiles.ts';
+import { GROUND_TILES, ICE_TILES, THIN_ICE_TEXTURES, groundTileIndex, buildGroundTileset } from './tiles.ts';
 import { BURG, WORLDS } from './palette.ts';
 
 describe('Boden-Autotiling', () => {
@@ -62,5 +62,18 @@ describe('Burg-Stil', () => {
   });
   it('die Burg-Palette deckt alle Kachelbuchstaben ab', () => {
     expect(Object.keys(BURG.tiles).sort()).toEqual(['D', 'G', 'd', 'g', 'l', 'p']);
+  });
+});
+
+describe('Dünnes Eis: Kacheln', () => {
+  it('dünnes Eis ist kein Autotile (die WorldView zeichnet es) und hat vier Bilder', () => {
+    const g = TileGrid.fromLevel(parseLevel('t', 'name: t\nworld: 2\n---\nP....\n.DDD.\n#####'));
+    expect(groundTileIndex(g, 2, 1)).toBe(-1);
+    expect(THIN_ICE_TEXTURES).toEqual(['thinIce0', 'thinIce1', 'thinIce2', 'thinIce3']);
+  });
+  it('Eis neben dünnem Eis bekommt eine Seitenkante, der Boden darunter eine Oberkante', () => {
+    const g = TileGrid.fromLevel(parseLevel('t', 'name: t\nworld: 2\n---\nP....\n.IDI.\n#####'));
+    expect(ICE_TILES[groundTileIndex(g, 1, 1) - GROUND_TILES.length]).toBe('topLR');
+    expect(GROUND_TILES[groundTileIndex(g, 2, 2)]).toBe('top');
   });
 });

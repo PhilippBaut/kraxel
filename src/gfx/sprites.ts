@@ -19,7 +19,8 @@ export type SpriteName =
   | 'pebble' | 'leafPad'
   | 'log' | 'log3' | 'log4' | 'stoneSlab' | 'stoneSlab3' | 'stoneSlab4' | 'waterTop1' | 'waterTop2' | 'water'
   | 'iCrystal' | 'iEdel' | 'iEdelOff' | 'iHead' | 'iSling' | 'iCrampon' | 'cross' | 'crossGold' | 'cairn' | 'cairnFlag' | 'debris' | 'fallRock' | 'icicle' | 'iceDebris' | 'iceWaterTop1' | 'iceWaterTop2' | 'iceWater'
-  | (typeof BOSS_NAMES)[number] | 'bossMound' | 'bossStone' | 'bossStars' | 'arenaDoor' | 'burgTop' | 'burgFill' | 'iceTop' | 'iceFill';
+  | (typeof BOSS_NAMES)[number] | 'bossMound' | 'bossStone' | 'bossStars' | 'arenaDoor' | 'burgTop' | 'burgFill' | 'iceTop' | 'iceFill'
+  | 'thinIce0' | 'thinIce1' | 'thinIce2' | 'thinIce3';
 
 export const KRAXEL_FRAMES: readonly SpriteName[] = KRAXEL_NAMES;
 /** Alle 32×32-Bilder des Murmelkönigs. */
@@ -753,6 +754,26 @@ function iceFill(): PixelGrid {
   return g;
 }
 
+/** Risse je Stufe (kumulativ): Stufe 1 ein kurzer Riss, Stufe 2 verzweigt, Stufe 3 ein dichtes Netz kurz vor dem Bruch. */
+const THIN_CRACKS: readonly (readonly (readonly [number, number])[])[] = [
+  [[7, 2], [8, 3], [8, 4], [7, 5]],
+  [[4, 2], [5, 3], [6, 3], [10, 3], [11, 4], [9, 2]],
+  [[2, 4], [3, 3], [12, 2], [13, 3], [6, 1], [8, 1], [11, 2], [5, 5], [10, 5], [1, 2], [14, 4]],
+];
+
+/** Dünnes Eis: nur eine 7 px dünne, hellere Platte oben in der Zelle (darunter bleibt sie frei, man sieht das Wasser).
+ *  `stage` 0 heil, 1 bis 3 Risse in der dunklen Umrissfarbe. Die Randpixel sind umrandet, wie bei allen Sprites. */
+function thinIce(stage: 0 | 1 | 2 | 3): PixelGrid {
+  const g = grid(16, 16);
+  each(g, (_c, x, y) => {
+    if (y > 6) return;
+    if (y === 0 || y === 6 || x === 0 || x === 15) g[y][x] = 'o';
+    else g[y][x] = y === 1 ? 'W' : y === 5 ? 'X' : (x + y) % 5 === 0 ? 'W' : 'm';
+  });
+  for (let s = 0; s < stage; s++) for (const [x, y] of THIN_CRACKS[s]!) g[y][x] = 'o';
+  return g;
+}
+
 function groundFill(): PixelGrid {
   const g = grid(16, 16);
   each(g, (_c, x, y) => { g[y][x] = dirtAt(x, y, true); });
@@ -776,6 +797,7 @@ export function buildSprites(): Record<string, PixelGrid> {
     log: logSprite(2), log3: logSprite(3), log4: logSprite(4), stoneSlab: slabSprite(2), stoneSlab3: slabSprite(3), stoneSlab4: slabSprite(4),
     waterTop1: waterTop(0), waterTop2: waterTop(1), water: waterDeep(), snail: snail(), stone: stone(), cloud: cloud(),
     groundTop: groundTop(), groundFill: groundFill(), iceTop: iceTop(), iceFill: iceFill(),
+    thinIce0: thinIce(0), thinIce1: thinIce(1), thinIce2: thinIce(2), thinIce3: thinIce(3),
     iCrystal: strs(I_CRYSTAL), iEdel, iEdelOff: recolor(iEdel, { V: 'w', Y: 'w' }), iHead: strs(I_HEAD), iSling: strs(I_SLING), iCrampon: strs(I_CRAMPON),
     cross: crossGrid, crossGold: recolor(crossGrid, { J: 'Q', j: 'q' }), cairn: base, cairnFlag: cairnFlag(base), debris: strs(DEBRIS), fallRock: strs(FALL_ROCK),
     icicle: strs(ICICLE), iceDebris: recolor(strs(DEBRIS), { M: 'X', m: 'W', n: 'x' }),

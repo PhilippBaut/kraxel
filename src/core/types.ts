@@ -1,7 +1,7 @@
 // Gemeinsame Typen der Spiellogik. Kein Phaser, kein DOM.
 import type { ExitKind } from './save.ts';
 
-export const Cell = { Empty: 0, Ground: 1, Rock: 2, Crate: 3, CrateUsed: 4, HiddenCrate: 5, LeafPad: 6, Water: 7, Ice: 8 } as const;
+export const Cell = { Empty: 0, Ground: 1, Rock: 2, Crate: 3, CrateUsed: 4, HiddenCrate: 5, LeafPad: 6, Water: 7, Ice: 8, ThinIce: 9 } as const;
 export type Cell = (typeof Cell)[keyof typeof Cell];
 
 export interface Held { left: boolean; right: boolean; up: boolean; down: boolean; jump: boolean; action: boolean }
@@ -23,6 +23,7 @@ export type GameEvent =
   | { type: 'bump'; cx: number; cy: number } | { type: 'bounce'; cx: number; cy: number } | { type: 'crateOpen'; cx: number; cy: number }
   | { type: 'rockBreak'; cx: number; cy: number }
   | { type: 'rockWarn'; cx: number; cy: number } | { type: 'rockFall'; cx: number; cy: number }
+  | { type: 'iceCrack'; cx: number; cy: number; stage: 1 | 2 | 3 } | { type: 'iceBreak'; cx: number; cy: number }
   | { type: 'crystal'; x: number; y: number; fromCrate: boolean }
   | { type: 'itemSpawn'; item: ItemKind; cx: number; cy: number } | { type: 'powerUp'; item: ItemKind }
   | { type: 'stomp'; x: number; y: number } | { type: 'enemyDefeated'; x: number; y: number }

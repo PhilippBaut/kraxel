@@ -155,3 +155,22 @@ describe('soundsForEvents nach Welt', () => {
     expect(JSON.stringify(SOUND_DEFS.icicleBreak)).not.toBe(JSON.stringify(SOUND_DEFS.rockBreak));
   });
 });
+
+describe('Dünnes Eis: Klänge', () => {
+  const crack: GameEvent = { type: 'iceCrack', cx: 1, cy: 1, stage: 1 };
+  const brk: GameEvent = { type: 'iceBreak', cx: 1, cy: 1 };
+  it('Knacken und Bersten klingen in jeder Welt gleich und sind definiert', () => {
+    for (const world of [1, 2]) {
+      expect(soundsForEvents([crack], world)).toEqual(['iceCrack']);
+      expect(soundsForEvents([brk], world)).toEqual(['iceBreak']);
+    }
+    expect(soundsForEvents([crack])).toEqual(['iceCrack']);
+    for (const n of ['iceCrack', 'iceBreak'] as const) expect(SOUND_DEFS[n]).toBeDefined();
+  });
+  it('das Knacken ist leiser und kürzer als das Bersten, beide sind eigene Klänge', () => {
+    const len = (n: 'iceCrack' | 'iceBreak') => SOUND_DEFS[n].notes.reduce((a, x) => a + x.d, 0);
+    expect(SOUND_DEFS.iceCrack.vol).toBeLessThan(SOUND_DEFS.iceBreak.vol);
+    expect(len('iceCrack')).toBeLessThan(len('iceBreak'));
+    expect(JSON.stringify(SOUND_DEFS.iceBreak)).not.toBe(JSON.stringify(SOUND_DEFS.icicleBreak));
+  });
+});

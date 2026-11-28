@@ -9,6 +9,9 @@ export const GROUND_TILES = ['top', 'topL', 'topR', 'topLR', 'fill', 'fillL', 'f
 /** Eiskacheln mit denselben acht Randvarianten, im Streifen hinter den Bodenkacheln. */
 export const ICE_TILES = GROUND_TILES;
 
+/** Bilder des dünnen Eises, heil und mit Rissstufe 1 bis 3. Es ist kein Boden-Autotile: `groundTileIndex` gibt -1, die WorldView zeichnet es. */
+export const THIN_ICE_TEXTURES = ['thinIce0', 'thinIce1', 'thinIce2', 'thinIce3'] as const;
+
 const isTerrain = (c: Cell) => c === Cell.Ground || c === Cell.Ice;
 
 /**

@@ -221,3 +221,25 @@ describe('Eiswelt-Gefahren', () => {
     expect(text('iceDebris')).not.toEqual(text('debris'));
   });
 });
+
+describe('Dünnes Eis', () => {
+  const stages = ['thinIce0', 'thinIce1', 'thinIce2', 'thinIce3'];
+  /** Risse sind dunkle Pixel im Inneren der Platte (Zeilen 1 bis 5, Spalten 1 bis 14), nicht der Umriss. */
+  const cracks = (name: string) => S[name].slice(1, 6).flatMap((r) => r.slice(1, 15)).filter((c) => c === 'o').length;
+  it('vier Stufen, 16×16, nur Palettenzeichen; die Platte ist dünn und lässt die Zelle darunter frei', () => {
+    for (const n of stages) {
+      expect([S[n].length, S[n][0].length], n).toEqual([16, 16]);
+      for (const ch of S[n].flat()) expect(ch === '.' || ch in BASE, `${n}: ${ch}`).toBe(true);
+      expect(S[n][0].every((c) => c === 'o'), n).toBe(true); // dunkle Oberkante
+      expect(S[n][15].every((c) => c === '.'), n).toBe(true); // unten offen
+      expect(S[n].filter((r) => r.some((c) => c !== '.')).length, n).toBeLessThanOrEqual(8);
+    }
+  });
+  it('mit jeder Stufe kommen mehr Risse dazu; heil hat keine', () => {
+    expect(cracks('thinIce0')).toBe(0);
+    for (let i = 1; i < 4; i++) expect(cracks(stages[i]!)).toBeGreaterThan(cracks(stages[i - 1]!));
+  });
+  it('sieht anders aus als dickes Eis', () => {
+    expect(text('thinIce0')).not.toEqual(text('iceTop'));
+  });
+});

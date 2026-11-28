@@ -36,6 +36,8 @@ const CELL_CHARS: Record<string, Cell> = {
   W: Cell.Water,
   /** I: Eis, fest wie Boden; rutschig nur unter Kraxels Füßen. */
   I: Cell.Ice,
+  /** D: dünnes Eis, fest, aber es bricht nach 0,5 s unter Kraxels Füßen (`thin-ice.ts`). */
+  D: Cell.ThinIce,
 };
 const CRATE_CHARS: Record<string, CrateContent> = {
   K: { kind: 'crystal' }, M: { kind: 'multi' }, H: { kind: 'item', item: 'helm' },
