@@ -6,6 +6,7 @@ import { bakeGrid, toCanvas, canvas2d } from './bake.ts';
 import { BASE, BURG, DARK, WORLDS } from './palette.ts';
 import { buildGroundTileset } from './tiles.ts';
 import { buildBackgroundLayers } from './background.ts';
+import { worldTextureKeys, type BgLayer } from './world-keys.ts';
 import { drawDpad, drawRoundButton, type DirHeld } from './buttons.ts';
 import { ADVANCE, FONT5, GLYPH_H, GLYPH_W } from './font.ts';
 import { BASE_RADII, BUTTON_IDS, type ButtonId } from '../view/controls-config.ts';
@@ -19,6 +20,7 @@ export const BUTTON_RADII = {
 
 const GROUND_TILES = new Set(['groundTop', 'groundFill']);
 const BURG_TILES = new Set(['burgTop', 'burgFill']);
+const BG_LAYERS: readonly BgLayer[] = ['sky', 'far', 'hills', 'clouds'];
 const DIRS = ['left', 'right', 'up', 'down'] as const;
 
 export function dpadKey(r: number, held: DirHeld): string {
@@ -48,28 +50,31 @@ function addFont(scene: Phaser.Scene, key: string, color: string): void {
   chars.forEach((ch, i) => tex.add(ch, 0, i * ADVANCE, 0, GLYPH_W, GLYPH_H));
 }
 
-/** `world` zählt ab 1 (Graslandschaft). */
-export function registerTextures(scene: Phaser.Scene, world: number): void {
+/** Backt Kachelstreifen und Hintergründe einer Welt; `world` zählt ab 1 (Graslandschaft). */
+function registerWorld(scene: Phaser.Scene, world: number): void {
   const w = WORLDS[world - 1];
   if (!w) throw new Error(`Unbekannte Welt ${world}`);
-  const tilePal = { ...BASE, ...w.tiles };
+  const keys = worldTextureKeys(world);
+  addCanvas(scene, keys.tiles, toCanvas(bakeGrid(buildGroundTileset(w), { ...BASE, ...w.tiles })));
+  const bg = buildBackgroundLayers(w);
+  for (const layer of BG_LAYERS) addCanvas(scene, keys.bg(layer), bg[layer]);
+}
+
+/** Backt alle Texturen einmal beim Booten: die Welten in `worlds` (ab 1), dazu Burg-Stil, Sprites, Schrift und Knöpfe. Die Sprites mit Bodenfarben nehmen die Palette der ersten Welt. */
+export function registerTextures(scene: Phaser.Scene, worlds: readonly number[]): void {
+  const first = WORLDS[(worlds[0] ?? 1) - 1];
+  if (!first) throw new Error(`Unbekannte Welt ${worlds[0]}`);
+  const tilePal = { ...BASE, ...first.tiles };
   for (const [name, g] of Object.entries(buildSprites())) {
     addCanvas(scene, name, toCanvas(bakeGrid(g, GROUND_TILES.has(name) ? tilePal : BURG_TILES.has(name) ? { ...BASE, ...BURG.tiles } : BASE)));
   }
   for (const [name, g] of Object.entries(buildMapSprites())) addCanvas(scene, name, toCanvas(bakeGrid(g, BASE)));
-  addCanvas(scene, `tiles-w${world}`, toCanvas(bakeGrid(buildGroundTileset(w), tilePal)));
-  const bg = buildBackgroundLayers(w);
-  addCanvas(scene, 'bg-sky', bg.sky);
-  addCanvas(scene, 'bg-far', bg.far);
-  addCanvas(scene, 'bg-hills', bg.hills);
-  addCanvas(scene, 'bg-clouds', bg.clouds);
-  // Burg-Stil (`stil: burg`): eigene Steinkacheln und Burg-Hintergrund unter anderen Schlüsseln.
-  addCanvas(scene, 'tiles-burg', toCanvas(bakeGrid(buildGroundTileset(BURG, 'burg'), { ...BASE, ...BURG.tiles })));
+  for (const world of worlds) registerWorld(scene, world);
+  // Burg-Stil (`stil: burg`): eigene Steinkacheln und Burg-Hintergrund unter anderen Schlüsseln, einmal für alle Welten.
+  const burgKeys = worldTextureKeys(1, 'burg');
+  addCanvas(scene, burgKeys.tiles, toCanvas(bakeGrid(buildGroundTileset(BURG, 'burg'), { ...BASE, ...BURG.tiles })));
   const burg = buildBackgroundLayers(BURG);
-  addCanvas(scene, 'bg-burg-sky', burg.sky);
-  addCanvas(scene, 'bg-burg-far', burg.far);
-  addCanvas(scene, 'bg-burg-hills', burg.hills);
-  addCanvas(scene, 'bg-burg-clouds', burg.clouds);
+  for (const layer of BG_LAYERS) addCanvas(scene, burgKeys.bg(layer), burg[layer]);
   addFont(scene, 'font-white', '#ffffff');
   addFont(scene, 'font-dark', DARK);
   for (const kind of BUTTON_IDS) for (const r of BUTTON_RADII[kind]) ensureButtonTextures(scene, kind, r);

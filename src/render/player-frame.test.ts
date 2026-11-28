@@ -77,3 +77,24 @@ describe('playerFlipX', () => {
     }
   });
 });
+
+describe('playerFrame mit Steigeisen', () => {
+  it('nimmt die Steigeisen-Variante in jedem Zustand außer dem Tod', () => {
+    const p = createPlayer(1, 1);
+    p.helm = true;
+    p.special = 'crampons';
+    for (const anim of ['idle', 'walk', 'run', 'jump', 'fall', 'skid', 'wallSlide', 'climb', 'pound', 'hurt', 'cheer'] as const) {
+      p.anim = anim;
+      expect(playerFrame(p, 0.1), anim).toMatch(/HelmCramp$/);
+    }
+    p.anim = 'dead';
+    expect(playerFrame(p, 0)).toBe('kraxelDeadHelm');
+  });
+  it('Schleuder und Enzian ändern das Bild nicht', () => {
+    const p = createPlayer(1, 1);
+    p.helm = true;
+    p.special = 'sling';
+    p.anim = 'jump';
+    expect(playerFrame(p, 0)).toBe('kraxelJHelm');
+  });
+});

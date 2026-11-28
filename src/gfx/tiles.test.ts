@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { TileGrid } from '../core/grid.ts';
 import { parseLevel } from '../core/level.ts';
-import { GROUND_TILES, groundTileIndex, buildGroundTileset } from './tiles.ts';
+import { GROUND_TILES, ICE_TILES, groundTileIndex, buildGroundTileset } from './tiles.ts';
 import { BURG, WORLDS } from './palette.ts';
 
 describe('Boden-Autotiling', () => {
@@ -17,9 +17,9 @@ describe('Boden-Autotiling', () => {
     expect(GROUND_TILES[groundTileIndex(s, 1, 1)]).toBe('topLR');
     expect(GROUND_TILES[groundTileIndex(s, 0, 2)]).toBe('top');
   });
-  it('Tileset ist 128×16 und Seitenränder sind dunkel', () => {
+  it('Tileset ist 256×16 (acht Boden-, acht Eiskacheln) und Seitenränder sind dunkel', () => {
     const t = buildGroundTileset(WORLDS[0]);
-    expect([t.length, t[0].length]).toEqual([16, 128]);
+    expect([t.length, t[0].length]).toEqual([16, 256]);
     const col = (x: number) => t.map((r) => r[x]);
     expect(col(1 * 16).every((c) => c === 'o')).toBe(true);        // topL, links
     expect(col(2 * 16 + 15).every((c) => c === 'o')).toBe(true);   // topR, rechts
@@ -27,10 +27,37 @@ describe('Boden-Autotiling', () => {
   });
 });
 
+describe('Eis-Kacheln', () => {
+  const g = TileGrid.fromLevel(parseLevel('t', 'name: t\nworld: 1\n---\nP......\n.IIII..\n.#####.'));
+  const tile = (t: string[][], i: number) => t.map((r) => r.slice(i * 16, i * 16 + 16).join('')).join('|');
+  it('Eis hat eigene Indizes hinter den Bodenkacheln, eine Reihe I hat oben eine durchgehende Kante', () => {
+    expect(ICE_TILES.length).toBe(8);
+    expect(ICE_TILES[groundTileIndex(g, 1, 1) - GROUND_TILES.length]).toBe('topL');
+    expect(ICE_TILES[groundTileIndex(g, 2, 1) - GROUND_TILES.length]).toBe('top');
+    expect(ICE_TILES[groundTileIndex(g, 3, 1) - GROUND_TILES.length]).toBe('top');
+    expect(ICE_TILES[groundTileIndex(g, 4, 1) - GROUND_TILES.length]).toBe('topR');
+  });
+  it('Boden unter Eis hat keine eigene Oberkante, Boden neben Eis keine Seitenkante', () => {
+    const s = TileGrid.fromLevel(parseLevel('t', 'name: t\nworld: 1\n---\nP.....\n.II###\n.#####'));
+    expect(GROUND_TILES[groundTileIndex(s, 2, 2)]).toBe('fill'); // Eis darüber, Boden daneben
+    expect(GROUND_TILES[groundTileIndex(s, 3, 1)]).toBe('top');  // Eis links daneben: keine Seitenkante
+  });
+  it('die Eiskachel gibt es in den Welten 1 und 2 und unterscheidet sich vom Boden', () => {
+    for (const w of [WORLDS[0], WORLDS[1]]) {
+      const t = buildGroundTileset(w);
+      expect(tile(t, GROUND_TILES.length)).not.toBe(tile(t, 0));
+      expect(tile(t, GROUND_TILES.length + 4)).not.toBe(tile(t, 4));
+      // oberste Zeile ist die dunkle Umrandung, darunter Glanz
+      expect(t[0].slice(128 + 32, 128 + 48).every((c) => c === 'o')).toBe(true);
+      expect(t[1].slice(128 + 32, 128 + 48).some((c) => c === 'W')).toBe(true);
+    }
+  });
+});
+
 describe('Burg-Stil', () => {
   it('Burg-Tileset hat dasselbe Format, andere Kacheln und dunkle Seitenränder', () => {
     const t = buildGroundTileset(BURG, 'burg');
-    expect([t.length, t[0].length]).toEqual([16, 128]);
+    expect([t.length, t[0].length]).toEqual([16, 256]);
     expect(t.map((r) => r.join('')).join()).not.toBe(buildGroundTileset(WORLDS[0]).map((r) => r.join('')).join());
     expect(t.map((r) => r[16]).every((c) => c === 'o')).toBe(true); // topL, links
   });

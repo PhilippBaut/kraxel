@@ -14,10 +14,10 @@ import type { Layout } from '../view/layout.ts';
 
 /** Dieselben Ebenen wie im Spiel; die Wolken ziehen. */
 const BACKGROUND = [
-  { key: 'bg-sky', drift: 0 },
-  { key: 'bg-far', drift: 0 },
-  { key: 'bg-clouds', drift: 3 },
-  { key: 'bg-hills', drift: 0 },
+  { key: 'bg-w1-sky', drift: 0 },
+  { key: 'bg-w1-far', drift: 0 },
+  { key: 'bg-w1-clouds', drift: 3 },
+  { key: 'bg-w1-hills', drift: 0 },
 ] as const;
 /** Horizont der Hintergrund-Ebenen (wie im Entwurf: 32 px über dem unteren Rand). */
 const HORIZON = VIEW_H - 32;

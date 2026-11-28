@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { BASE } from './palette.ts';
-import { buildSprites, KRAXEL_FRAMES, BOSS_FRAMES, helmName, platformSprite } from './sprites.ts';
+import { buildSprites, KRAXEL_FRAMES, BOSS_FRAMES, helmName, crampName, platformSprite } from './sprites.ts';
 
 const S = buildSprites();
 const text = (name: string) => S[name].map((r) => r.join(''));
@@ -22,17 +22,45 @@ describe('sprites', () => {
   });
 
   it('Umrandung wird nirgends am Rand abgeschnitten (kein Farbpixel am Rasterrand)', () => {
-    const TILES = new Set(['groundTop', 'groundFill', 'burgTop', 'burgFill', 'arenaDoor', 'waterTop1', 'waterTop2', 'water']); // Kacheln füllen die Zelle bis zum Rand
+    const TILES = new Set(['groundTop', 'groundFill', 'iceTop', 'iceFill', 'burgTop', 'burgFill', 'arenaDoor', 'waterTop1', 'waterTop2', 'water']); // Kacheln füllen die Zelle bis zum Rand
     const bad: string[] = [];
     for (const [name, g] of Object.entries(S)) {
       if (TILES.has(name)) continue;
       const h = g.length, w = g[0].length;
       g.forEach((row, y) => row.forEach((c, x) => {
         const edge = x === 0 || y === 0 || x === w - 1 || y === h - 1;
-        if (edge && c !== '.' && c !== 'o') bad.push(`${name} ${x},${y}:${c}`);
+        if (edge && c !== '.' && c !== 'o' && !(c === 'm' && name.endsWith('HelmCramp'))) bad.push(`${name} ${x},${y}:${c}`);
       }));
     }
     expect(bad).toEqual([]);
+  });
+
+  it('HUD-Symbol iCrampon hat die Größe der anderen Symbole und nur Palettenzeichen', () => {
+    expect([S.iCrampon.length, S.iCrampon[0].length]).toEqual([S.iSling.length, S.iSling[0].length]);
+    for (const ch of S.iCrampon.flat()) expect(ch === '.' || ch in BASE).toBe(true);
+    expect(S.iCrampon.flat().some((c) => c !== '.')).toBe(true);
+  });
+
+  it('jedes Kraxel-Bild außer dem Tod hat eine Steigeisen-Variante mit Zacken an den Stiefeln', () => {
+    for (const f of KRAXEL_FRAMES) {
+      const c = S[crampName(f)];
+      expect(c, f).toBeDefined();
+      expect([c.length, c[0].length]).toEqual([16, 16]);
+      if (f === 'kraxelDead') continue;
+      const base = S[helmName(f)];
+      let diff = 0;
+      c.forEach((row, y) => row.forEach((ch, x) => { if (ch !== base[y][x]) diff++; }));
+      expect(diff, f).toBeGreaterThanOrEqual(3);
+    }
+    expect(crampName('kraxelJ')).toBe('kraxelJHelmCramp');
+  });
+
+  it('Steigeisen-Zacken sitzen in den unteren Zeilen, der Rest bleibt wie die Helm-Variante', () => {
+    for (const f of KRAXEL_FRAMES) {
+      const c = S[crampName(f)], base = S[helmName(f)];
+      const bottom = Math.max(...base.map((r, y) => (r.some((ch) => ch !== '.') ? y : -1)));
+      c.forEach((row, y) => row.forEach((ch, x) => { if (ch !== base[y][x]) expect(y, `${f} ${x},${y}`).toBeGreaterThanOrEqual(bottom - 4); }));
+    }
   });
 
   it('Gipfelkreuz ist 5 Kacheln hoch', () => {
@@ -40,7 +68,7 @@ describe('sprites', () => {
   });
 
   it('KRAXEL_FRAMES enthält genau alle kraxel*-Bilder ohne Helm', () => {
-    const all = Object.keys(S).filter((n) => n.startsWith('kraxel') && !n.endsWith('Helm'));
+    const all = Object.keys(S).filter((n) => n.startsWith('kraxel') && !n.endsWith('Helm') && !n.endsWith('HelmCramp'));
     expect([...KRAXEL_FRAMES].sort()).toEqual(all.sort());
     expect(helmName('kraxelJ')).toBe('kraxelJHelm');
   });

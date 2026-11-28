@@ -18,8 +18,8 @@ export type SpriteName =
   | 'beetle' | 'beetleFlat' | 'snail' | 'stone' | 'cloud' | 'groundTop' | 'groundFill'
   | 'pebble' | 'leafPad'
   | 'log' | 'log3' | 'log4' | 'stoneSlab' | 'stoneSlab3' | 'stoneSlab4' | 'waterTop1' | 'waterTop2' | 'water'
-  | 'iCrystal' | 'iEdel' | 'iEdelOff' | 'iHead' | 'iSling' | 'cross' | 'crossGold' | 'cairn' | 'cairnFlag' | 'debris' | 'fallRock'
-  | (typeof BOSS_NAMES)[number] | 'bossMound' | 'bossStone' | 'bossStars' | 'arenaDoor' | 'burgTop' | 'burgFill';
+  | 'iCrystal' | 'iEdel' | 'iEdelOff' | 'iHead' | 'iSling' | 'iCrampon' | 'cross' | 'crossGold' | 'cairn' | 'cairnFlag' | 'debris' | 'fallRock'
+  | (typeof BOSS_NAMES)[number] | 'bossMound' | 'bossStone' | 'bossStars' | 'arenaDoor' | 'burgTop' | 'burgFill' | 'iceTop' | 'iceFill';
 
 export const KRAXEL_FRAMES: readonly SpriteName[] = KRAXEL_NAMES;
 /** Alle 32×32-Bilder des Murmelkönigs. */
@@ -36,6 +36,11 @@ export const WATER_TOP_FRAMES: readonly SpriteName[] = ['waterTop1', 'waterTop2'
 
 export function helmName(frame: SpriteName): string {
   return frame + 'Helm';
+}
+
+/** Kraxel mit Steigeisen: Helm-Variante mit Zacken unter den Stiefeln (Steigeisen schließen den Helm ein). */
+export function crampName(frame: SpriteName): string {
+  return frame + 'HelmCramp';
 }
 
 // ---------------------------------------------------------------- Kraxel
@@ -305,6 +310,24 @@ function buildFrame(def: FrameDef, withHelmet: boolean): PixelGrid {
   stamp(g, hat, dx, dy);
   if (def.front) stamp(g, strs(def.front), 0, 0);
   return def.mirror ? flipX(g) : g;
+}
+
+/**
+ * Steigeisen: In jeder Spalte, in der unter dem Stiefel (`F`) gleich die Umrandung kommt und der Stiefel
+ * zu den untersten gehört, wird die Sohle zur Stahlplatte (`M`) und die Umrandung unter jeder zweiten
+ * Spalte zum hellen Zacken (`m`). So folgen die Zacken Blickrichtung und Laufbild von selbst.
+ */
+function addCrampons(g: PixelGrid): PixelGrid {
+  const out = g.map((r) => r.slice());
+  const bottomOf = (x: number) => { for (let y = out.length - 1; y >= 0; y--) if (g[y][x] !== '.') return y; return -1; };
+  const lowest = Math.max(...out[0].map((_c, x) => bottomOf(x)));
+  for (let x = 0; x < out[0].length; x++) {
+    const y = bottomOf(x);
+    if (y < lowest - 3 || y < 1 || g[y][x] !== 'o' || g[y - 1][x] !== 'F') continue;
+    out[y - 1][x] = 'M';
+    if (x % 2 === 0) out[y][x] = 'm';
+  }
+  return out;
 }
 
 // ---------------------------------------------------------------- Gegenstände und Gegner
@@ -630,6 +653,7 @@ const FALL_ROCK = [
 const I_CRYSTAL = ['...o...', '..oXo..', '.oZXxo.', 'oZXXxxo', '.oXxxo.', '..oxo..', '...o...'];
 const I_EDEL = ['..o.o..', '.oVoVo.', 'oVVYVVo', '.oYYYo.', 'oVVYVVo', '.oVoVo.', '..o.o..'];
 const I_SLING = ['.o...o.', 'oAo.oAo', 'oJoooJo', '.oJJJo.', '..oJo..', '..oJo..', '...o...'];
+const I_CRAMPON = ['.ooooo.', 'oFFFFFo', 'oMMMMMo', 'ooooooo', 'oMoMoMo', '.o.o.o.', '.......'];
 const I_HEAD = ['.oooooo.', 'oHHHHHHo', 'oSSSSSSo', 'oBWEBWEo', 'oBBBBBBo', '.oooooo.'];
 
 function cloud(): PixelGrid {
@@ -660,6 +684,26 @@ function groundTop(): PixelGrid {
   return g;
 }
 
+/** Eis: hellblau, oben dunkle Kante und weißer Glanz, innen Schlieren; die Muster gehen in 16 px auf, die Kacheln schließen nahtlos. */
+function iceAt(x: number, y: number): string {
+  if ((x + y) % 8 === 0 && y % 8 >= 1 && y % 8 <= 5) return 'W';
+  if ((x * 5 + y * 3) % 16 === 0) return 'x';
+  if ((x + y * 2) % 16 === 3) return 'm';
+  return 'X';
+}
+
+function iceTop(): PixelGrid {
+  const g = grid(16, 16);
+  each(g, (_c, x, y) => { g[y][x] = y === 0 ? 'o' : y === 1 ? 'W' : y === 2 ? 'm' : y === 3 && x % 2 === 0 ? 'x' : iceAt(x, y); });
+  return g;
+}
+
+function iceFill(): PixelGrid {
+  const g = grid(16, 16);
+  each(g, (_c, x, y) => { g[y][x] = iceAt(x, y); });
+  return g;
+}
+
 function groundFill(): PixelGrid {
   const g = grid(16, 16);
   each(g, (_c, x, y) => { g[y][x] = dirtAt(x, y, true); });
@@ -672,6 +716,7 @@ function groundFill(): PixelGrid {
 export function buildSprites(): Record<string, PixelGrid> {
   const frames = Object.fromEntries(KRAXEL_NAMES.map((n) => [n, buildFrame(FRAMES[n], false)])) as Record<KraxelFrame, PixelGrid>;
   const helmets = Object.fromEntries(KRAXEL_NAMES.map((n) => [helmName(n), buildFrame(FRAMES[n], true)]));
+  const cramps = Object.fromEntries(KRAXEL_NAMES.map((n) => [crampName(n), n === 'kraxelDead' ? buildFrame(FRAMES[n], true) : addCrampons(buildFrame(FRAMES[n], true))]));
   const iEdel = strs(I_EDEL);
   const base = strs(CAIRN);
   const crossGrid = cross();
@@ -681,10 +726,10 @@ export function buildSprites(): Record<string, PixelGrid> {
     crampon: crampon(), enzian: enzian(), pebble: strs(PEBBLE), leafPad: leafPad(),
     log: logSprite(2), log3: logSprite(3), log4: logSprite(4), stoneSlab: slabSprite(2), stoneSlab3: slabSprite(3), stoneSlab4: slabSprite(4),
     waterTop1: waterTop(0), waterTop2: waterTop(1), water: waterDeep(), snail: snail(), stone: stone(), cloud: cloud(),
-    groundTop: groundTop(), groundFill: groundFill(),
-    iCrystal: strs(I_CRYSTAL), iEdel, iEdelOff: recolor(iEdel, { V: 'w', Y: 'w' }), iHead: strs(I_HEAD), iSling: strs(I_SLING),
+    groundTop: groundTop(), groundFill: groundFill(), iceTop: iceTop(), iceFill: iceFill(),
+    iCrystal: strs(I_CRYSTAL), iEdel, iEdelOff: recolor(iEdel, { V: 'w', Y: 'w' }), iHead: strs(I_HEAD), iSling: strs(I_SLING), iCrampon: strs(I_CRAMPON),
     cross: crossGrid, crossGold: recolor(crossGrid, { J: 'Q', j: 'q' }), cairn: base, cairnFlag: cairnFlag(base), debris: strs(DEBRIS), fallRock: strs(FALL_ROCK),
     ...(buildBossSprites() as Record<'bossMound' | 'bossStone' | 'bossStars' | 'arenaDoor' | 'burgTop' | 'burgFill' | (typeof BOSS_NAMES)[number], PixelGrid>),
   };
-  return { ...sprites, ...helmets };
+  return { ...sprites, ...helmets, ...cramps };
 }

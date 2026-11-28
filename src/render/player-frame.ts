@@ -1,6 +1,6 @@
 // Welches Kraxel-Bild gerade zu sehen ist. Ohne Phaser, damit es in Node testbar bleibt.
 import type { PlayerAnim, PlayerState } from '../core/player.ts';
-import { helmName, type SpriteName } from '../gfx/sprites.ts';
+import { crampName, helmName, type SpriteName } from '../gfx/sprites.ts';
 
 type Frames = { frames: readonly SpriteName[]; fps: number };
 
@@ -19,10 +19,11 @@ const ANIMS: Record<PlayerAnim, Frames> = {
   cheer: { frames: ['kraxelCheer'], fps: 0 },
 };
 
-/** Texturname inklusive Helm-Variante; `time` in Sekunden. */
+/** Texturname inklusive Helm- und Steigeisen-Variante (im Tod ohne Zacken); `time` in Sekunden. */
 export function playerFrame(p: PlayerState, time: number): string {
   const a = ANIMS[p.anim];
   const frame = a.frames[Math.floor(time * a.fps) % a.frames.length]!;
+  if (p.special === 'crampons' && p.anim !== 'dead') return crampName(frame);
   return p.helm ? helmName(frame) : frame;
 }
 

@@ -2,6 +2,10 @@ import { describe, it, expect } from 'vitest';
 import { parseLevel, validateLevel, levelHasEdelweiss, LevelError } from './level.ts';
 import { Cell } from './types.ts';
 import { LEVELS } from '../levels/index.ts';
+import { createGame } from './game.ts';
+import { placePlayer, runGame } from './test-helpers.ts';
+import type { Script } from './test-helpers.ts';
+import { TILE } from '../config.ts';
 
 const TXT = 'name: Test\nworld: 1\n---\n..K.H.\n.P..1S\n######';
 const BOTH = { requireEdelweiss: true, requireGoal: true };
@@ -86,7 +90,7 @@ describe('validateLevel', () => {
     const lv = parseLevel('uebungsplatz', LEVELS.uebungsplatz);
     const goal = lv.spawns.find((s) => s.kind === 'goal')!;
     const items = [...lv.crates].filter(([, c]) => c.kind === 'item' && c.item !== 'helm').map(([i]) => i % lv.width);
-    expect(items.length).toBe(2);
+    expect(items.length).toBe(3); // Schleuder, Enzian und die Steigeisen-Kiste im Eis-Abschnitt
     for (const cx of items) expect(cx).toBeLessThan(goal.cx);
   });
   it('Übungsplatz: zwei Stämme (waagerecht und senkrecht) fahren über dem Bach vor dem Ziel', () => {
@@ -95,6 +99,56 @@ describe('validateLevel', () => {
     expect(lv.platforms.map((p) => [p.axis, p.art])).toEqual([['h', 'stamm'], ['v', 'stamm']]);
     for (const p of lv.platforms) expect(p.cx + p.width).toBeLessThan(goal.cx);
     expect([...lv.cells].filter((c) => c === Cell.Water).length).toBeGreaterThanOrEqual(18);
+  });
+});
+
+describe('Übungsplatz: Eis-Abschnitt', () => {
+  const lv = parseLevel('uebungsplatz', LEVELS.uebungsplatz);
+  const at = (cx: number, cy: number) => lv.cells[cy * lv.width + cx];
+  const iceCols = [...Array(lv.width).keys()].filter((cx) => at(cx, lv.height - 1) === Cell.Ice);
+
+  it('hat eine zusammenhängende Eisfläche von mindestens 12 Kacheln und eine Steigeisen-Kiste davor', () => {
+    expect(iceCols.length).toBeGreaterThanOrEqual(12);
+    expect(iceCols[iceCols.length - 1]! - iceCols[0]! + 1).toBe(iceCols.length);
+    const t = [...lv.crates].filter(([, c]) => c.kind === 'item' && c.item === 'crampons').map(([i]) => i % lv.width);
+    expect(t.length).toBe(1);
+    expect(t[0]).toBeGreaterThanOrEqual(iceCols[0]!);
+    expect(t[0]).toBeLessThanOrEqual(iceCols[iceCols.length - 1]!);
+  });
+
+  /** Erste Wand nach dem Eis: Boden in der Reihe über dem Boden, links davon frei. */
+  const wallCx = (() => {
+    for (let cx = iceCols[iceCols.length - 1]! + 1; cx < lv.width; cx++) {
+      if (at(cx, lv.height - 5) === Cell.Ground && at(cx - 1, lv.height - 5) === Cell.Empty) return cx;
+    }
+    return -1;
+  })();
+  const wallRight = (() => {
+    let cx = wallCx;
+    while (at(cx + 1, lv.height - 5) === Cell.Ground) cx++;
+    return cx + 1;
+  })();
+
+  /** Läuft mit echten Eingaben auf die Wand zu und versucht, hinaufzukommen; `tap`: Sprung tippen statt halten. */
+  function tryWall(crampons: boolean, tap: boolean): boolean {
+    const s = createGame(lv);
+    s.player.helm = true;
+    if (crampons) s.player.special = 'crampons';
+    placePlayer(s, wallCx - 4, lv.height - 5);
+    const script: Script = [];
+    for (let i = 0; i < 40; i++) script.push([{ right: true, up: true, jump: tap ? i % 2 === 0 : true }, 10]);
+    runGame(s, script);
+    return s.player.body.x > wallRight * TILE;
+  }
+
+  it('hat eine hohe Wand, die ohne Steigeisen nicht zu schaffen ist', () => {
+    expect(wallCx).toBeGreaterThan(0);
+    expect(tryWall(false, false)).toBe(false);
+    expect(tryWall(false, true)).toBe(false);
+  });
+
+  it('die hohe Wand ist mit Steigeisen zu schaffen', () => {
+    expect(tryWall(true, false)).toBe(true);
   });
 });
 

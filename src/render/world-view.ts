@@ -70,10 +70,11 @@ function blockTexture(cell: Cell): string | null {
   return null;
 }
 
-/** Edelweiß, Helm, Schleuder oder Enzian. */
+const ITEM_TEXTURE = { sling: 'sling', crampons: 'crampon', enzian: 'enzian', helm: 'helm' } as const;
+
+/** Edelweiß, Helm, Schleuder, Steigeisen oder Enzian. */
 function pickupTexture(p: PickupState): string {
-  if (p.kind === 'edelweiss') return 'edel';
-  return p.item === 'sling' ? 'sling' : p.item === 'enzian' ? 'enzian' : 'helm';
+  return p.kind === 'edelweiss' ? 'edel' : ITEM_TEXTURE[p.item ?? 'helm'];
 }
 
 /** Breite des drehenden Kristalls: gerade, mindestens 2 px (wie `drawCrystal`). */

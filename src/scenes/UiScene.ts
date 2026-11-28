@@ -8,6 +8,8 @@ import { drawPanelEdge, ensurePanelPattern, PATTERN_KEY } from '../gfx/panel.ts'
 import { OutlinedText } from '../gfx/pixel-text.ts';
 import { BUTTON_RADII, dpadKey, ensureButtonTextures, roundButtonKey } from '../gfx/textures.ts';
 import type { Controls } from '../input/controls.ts';
+import type { SpecialItem } from '../core/types.ts';
+import { carriesSling, hudSpecial } from '../view/hud-items.ts';
 import type { Circle, Layout } from '../view/layout.ts';
 import type { MapInfo, MapScene } from './MapScene.ts';
 import type { PauseScene } from './PauseScene.ts';
@@ -47,8 +49,8 @@ export class UiScene extends Phaser.Scene {
     crystal: Phaser.GameObjects.Image; crystals: OutlinedText;
     head: Phaser.GameObjects.Image; lives: OutlinedText;
     edel: Phaser.GameObjects.Image[]; time: OutlinedText;
-    /** Schleuder-Symbol, nur sichtbar mit Schleuder. */
-    sling: Phaser.GameObjects.Image;
+    /** Spezial-Item-Symbol (Schleuder oder Steigeisen) an einer Stelle, nur sichtbar mit Item. */
+    special: Phaser.GameObjects.Image;
     /** Kartenmodus: Name des Punkts. */
     name: OutlinedText;
   };
@@ -76,7 +78,7 @@ export class UiScene extends Phaser.Scene {
       crystal: icon('iCrystal'), crystals: new OutlinedText(this, 0, 0, ''),
       head: icon('iHead'), lives: new OutlinedText(this, 0, 0, ''),
       edel: [icon('iEdelOff'), icon('iEdelOff'), icon('iEdelOff')], time: new OutlinedText(this, 0, 0, ''),
-      name: new OutlinedText(this, 0, 0, ''), sling: icon('iSling').setVisible(false),
+      name: new OutlinedText(this, 0, 0, ''), special: icon('iSling').setVisible(false),
     };
     this.mode = this.registry.get('uiMode') === 'map' ? 'map' : 'play';
     this.mapInfo = null;
@@ -101,19 +103,20 @@ export class UiScene extends Phaser.Scene {
     const show = (this.touchDevice || this.controls.touchSeen) && !this.editing;
     this.dpad.setVisible(show).setTexture(dpadKey(l.dpad.r, held));
     this.jump.setVisible(show).setTexture(roundButtonKey('jump', l.jump.r, held.jump));
-    const sling = this.mode === 'play' && this.carriesSling();
-    const showAction = show && sling;
+    const special = this.mode === 'play' ? this.hudSpecial() : null;
+    const showAction = show && carriesSling(special);
     this.action.setVisible(showAction).setTexture(roundButtonKey('action', l.action.r, held.action));
     this.controls.setActionVisible(showAction);
-    this.hud.sling.setVisible(sling);
+    this.hud.special.setVisible(special !== null);
+    if (special !== null) this.hud.special.setTexture(special === 'sling' ? 'iSling' : 'iCrampon');
     if (this.mode === 'map') this.updateMapInfo();
     else this.updateHud();
   }
 
-  /** Nur im Spielen: Beim Fallen nach dem Tod und bei GAME OVER bleiben Aktionsknopf und Schleuder-Symbol weg, obwohl `special` noch gesetzt ist. */
-  private carriesSling(): boolean {
+  /** Spezial-Item fürs HUD; nach dem Tod und bei GAME OVER nichts, obwohl `special` noch gesetzt ist. */
+  private hudSpecial(): SpecialItem | null {
     const s = (this.scene.get('play') as PlayScene).state as GameState | undefined;
-    return s !== undefined && s.phase === 'playing' && s.player.special === 'sling';
+    return s === undefined ? null : hudSpecial(s.phase, s.player.special);
   }
 
   /** Info zum Kartenpunkt aus der Registry; nur bei Änderung neu setzen und anordnen. */
@@ -187,7 +190,7 @@ export class UiScene extends Phaser.Scene {
     h.lives.setPosition(x, y);
     x += textWidth('×00') + GROUP_GAP;
     h.edel.forEach((img, i) => img.setPosition(x + i * EDEL_STEP, y));
-    h.sling.setPosition(this.edelOn ? x + 2 * EDEL_STEP + ICON + GROUP_GAP : x, y);
+    h.special.setPosition(this.edelOn ? x + 2 * EDEL_STEP + ICON + GROUP_GAP : x, y);
     this.timeRight = portrait ? l.pause.x - 6 : r.x + r.w - 4;
     h.time.setPosition(this.timeRight - h.time.width, y);
   }

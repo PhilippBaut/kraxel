@@ -88,14 +88,25 @@ export class GalleryScene extends Phaser.Scene {
     return y;
   }
 
-  /** Der Bodenstreifen mit allen Randvarianten, doppelt groß, darunter die Namen versetzt. */
+  /** Ausschnitt `from`–`from + 128` px eines Kachelstreifens als eigenes Bild (acht Kacheln: Boden vorn, Eis hinten). */
+  private strip(x: number, y: number, key: string, from: number): Phaser.GameObjects.Image {
+    const tex = this.textures.get(key), name = `strip${from}`;
+    if (!tex.has(name)) tex.add(name, 0, from, 0, 128, 16);
+    return this.add.image(x, y, key, name).setOrigin(0).setScale(2);
+  }
+
+  /** Der Bodenstreifen mit allen Randvarianten, doppelt groß, darunter die Namen versetzt; danach Eis und Burg. */
   private tileset(top: number): number {
-    const img = this.image(PAD, top, 'tiles-w1', 2);
+    const img = this.strip(PAD, top, 'tiles-w1', 0);
     const labelY = top + img.displayHeight + 3;
     GROUND_TILES.forEach((n, i) => new PixelText(this, PAD + i * 32, labelY + (i % 2) * 9, n.toUpperCase(), 'dark'));
+    // Eis: dieselben acht Kanten.
+    const iceY = labelY + 9 + GLYPH_H + 4;
+    const ice = this.strip(PAD, iceY, 'tiles-w1', 128);
+    new PixelText(this, PAD + ice.displayWidth + 6, iceY + 12, 'EIS', 'dark');
     // Burg-Stil (`stil: burg`): dieselben acht Kanten in dunklem Stein.
-    const burgY = labelY + 9 + GLYPH_H + 4;
-    const burg = this.image(PAD, burgY, 'tiles-burg', 2);
+    const burgY = iceY + ice.displayHeight + 4;
+    const burg = this.strip(PAD, burgY, 'tiles-burg', 0);
     new PixelText(this, PAD + burg.displayWidth + 6, burgY + 12, 'BURG', 'dark');
     return burgY + burg.displayHeight;
   }
@@ -115,8 +126,8 @@ export class GalleryScene extends Phaser.Scene {
 
   /** Die vier Parallax-Ebenen übereinander, unten zwei Reihen Bodenkacheln. */
   private background(top: number): number {
-    this.image(0, top, 'bg-sky').setDisplaySize(W, VIEW_H);
-    for (const k of ['bg-far', 'bg-clouds', 'bg-hills']) this.image(0, top, k);
+    this.image(0, top, 'bg-w1-sky').setDisplaySize(W, VIEW_H);
+    for (const k of ['bg-w1-far', 'bg-w1-clouds', 'bg-w1-hills']) this.image(0, top, k);
     for (let x = 0; x < W; x += 16) {
       this.image(x, top + VIEW_H - 32, 'groundTop');
       this.image(x, top + VIEW_H - 16, 'groundFill');

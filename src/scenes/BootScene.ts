@@ -8,7 +8,7 @@ export class BootScene extends Phaser.Scene {
   }
 
   create(): void {
-    registerTextures(this, 1);
+    registerTextures(this, [1, 2]);
     const params = new URLSearchParams(window.location.search);
     if (params.has('galerie')) {
       this.scene.start('gallery');

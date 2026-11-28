@@ -22,6 +22,7 @@ import type { Controls } from '../input/controls.ts';
 import { LEVELS, START_LEVEL } from '../levels/index.ts';
 import { WORLD1 } from '../maps/world1.ts';
 import { WorldView } from '../render/world-view.ts';
+import { worldTextureKeys } from '../gfx/world-keys.ts';
 import { TEXT } from '../ui-text.ts';
 import type { Layout } from '../view/layout.ts';
 import type { ResultData } from './ResultScene.ts';
@@ -353,9 +354,10 @@ export class PlayScene extends Phaser.Scene {
 
   /** Bildfeste Ebenen, so breit wie das breiteste Spielbild; die Kamera schneidet sie zu. */
   private createBackground(): void {
-    const burg = this.state.level.style === 'burg'; // im Burginneren ziehen keine Wolken, die Banner stehen still
+    const { level } = this.state, burg = level.style === 'burg'; // im Burginneren ziehen keine Wolken, die Banner stehen still
+    const keys = worldTextureKeys(level.world, level.style);
     this.background = BACKGROUND.map(({ name, factor, drift }, i) => ({
-      sprite: this.add.tileSprite(0, 0, MAX_VIEW_W, VIEW_H, burg ? `bg-burg-${name}` : `bg-${name}`).setOrigin(0).setScrollFactor(0).setDepth(-10 + i),
+      sprite: this.add.tileSprite(0, 0, MAX_VIEW_W, VIEW_H, keys.bg(name)).setOrigin(0).setScrollFactor(0).setDepth(-10 + i),
       factor, drift: burg ? 0 : drift,
     }));
   }
@@ -369,7 +371,7 @@ export class PlayScene extends Phaser.Scene {
       data.push(row);
     }
     const map = this.make.tilemap({ data, tileWidth: TILE, tileHeight: TILE });
-    const key = this.state.level.style === 'burg' ? 'tiles-burg' : 'tiles-w1';
+    const key = worldTextureKeys(this.state.level.world, this.state.level.style).tiles;
     const tileset = map.addTilesetImage(key);
     if (!tileset) throw new Error(`Tileset ${key} fehlt`);
     map.createLayer(0, tileset, 0, 0);
