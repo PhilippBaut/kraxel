@@ -17,6 +17,12 @@ export const PLAYER_W = 10;
 export const PLAYER_H = 14;
 const SKID_MIN_SPEED = 30;
 const MANTLE_SPEED_X = 60;
+/** Eis (nur unter den Füßen, ohne Steigeisen): Faktoren auf `groundAccel`, `groundDecel` und `skidDecel`. */
+export const ICE_ACCEL_MUL = 0.3;
+export const ICE_DECEL_MUL = 0.12;
+export const ICE_SKID_MUL = 0.15;
+/** Mit Steigeisen reicht das Kraxeln so viel mal weiter. */
+export const CRAMPON_CLIMB_MUL = 2;
 const WALL_LOCK_ACCEL_MUL = 0.3;
 /** So lange schiebt Kraxel nach dem Hochhieven weiter zur Wand, auch ohne Seitentaste. */
 const MANTLE_PUSH_TIME = 0.25;
@@ -56,6 +62,22 @@ export function createPlayer(cx: number, cy: number): PlayerState {
   };
 }
 
+/**
+ * Steht Kraxel auf Eis? Maßgeblich ist die Kachel unter der Fußmitte; liegt die Mitte genau auf einer Kachelgrenze,
+ * gilt die rechte Kachel (`floor`, wie bei `primaryCell` und `padUnderFeet`). Die Reihe ist wie in `isOnGround`
+ * höchstens 1 px unter den Füßen. Steigeisen sind hier nicht berücksichtigt (das tut die Bewegung).
+ */
+export function onIce(p: PlayerState, grid: TileGrid): boolean {
+  if (!p.grounded) return false;
+  const b = p.body;
+  return grid.get(Math.floor((b.x + b.w / 2) / TILE), Math.floor((b.y + b.h + 1) / TILE)) === Cell.Ice;
+}
+
+/** Kraxel-Kraft am Boden: mit Steigeisen doppelt. */
+function climbBudgetOf(p: PlayerState, t: Tuning): number {
+  return p.special === 'crampons' ? t.climbBudget * CRAMPON_CLIMB_MUL : t.climbBudget;
+}
+
 /** Bewegt `v` um höchstens `delta` auf `target` zu. */
 function approach(v: number, target: number, delta: number): number {
   return v < target ? Math.min(v + delta, target) : Math.max(v - delta, target);
@@ -91,8 +113,9 @@ function stepFree(p: PlayerState, input: InputFrame, dir: number, grid: TileGrid
   const b = p.body;
   p.coyote = p.grounded ? t.coyoteTime : Math.max(0, p.coyote - dt);
   p.wallLock = Math.max(0, p.wallLock - dt);
+  p.climbLeft = Math.min(p.climbLeft, climbBudgetOf(p, t)); // Steigeisen im Kraxeln verloren: Rest gekappt
   if (p.grounded) {
-    p.climbLeft = t.climbBudget;
+    p.climbLeft = climbBudgetOf(p, t);
     updateRun(p, dir, t, dt);
   }
 
@@ -149,7 +172,7 @@ function stepFree(p: PlayerState, input: InputFrame, dir: number, grid: TileGrid
     }
   }
   if (p.mode !== 'climb') {
-    if (!overrideVx) skidding = moveHorizontal(p, dir, t, dt);
+    if (!overrideVx) skidding = moveHorizontal(p, dir, t, dt, p.grounded && p.special !== 'crampons' && onIce(p, grid));
     // Hochhieven zu Ende bringen: weiter zur Wand schieben. Wegdrücken oder Landen beendet es.
     if (p.mantleTimer > 0) {
       p.mantleTimer = Math.max(0, p.mantleTimer - dt);
@@ -214,7 +237,7 @@ function leafBounce(p: PlayerState, t: Tuning, high: boolean, pad: [number, numb
   p.grounded = false;
   p.coyote = 0;
   p.jumpRising = false;
-  p.climbLeft = t.climbBudget;
+  p.climbLeft = climbBudgetOf(p, t);
   events.push({ type: 'bounce', cx: pad[0], cy: pad[1] });
 }
 
@@ -258,18 +281,19 @@ function wallJump(p: PlayerState, t: Tuning, events: GameEvent[]): void {
 }
 
 /** Steuerung nach links/rechts. Gibt zurück, ob Kraxel gerade bremsend umdreht. */
-function moveHorizontal(p: PlayerState, dir: number, t: Tuning, dt: number): boolean {
+function moveHorizontal(p: PlayerState, dir: number, t: Tuning, dt: number, ice: boolean): boolean {
   const b = p.body;
   const locked = p.wallLock > 0 && dir === p.wallDir; // kurz nach dem Wandsprung kaum zur alten Wand zurück
   if (dir !== 0 && !locked && !(p.grounded && b.vx * dir < -SKID_MIN_SPEED)) p.facing = dir > 0 ? 1 : -1;
   if (p.grounded) {
-    if (dir === 0) b.vx = approach(b.vx, 0, t.groundDecel * dt);
+    const decel = ice ? t.groundDecel * ICE_DECEL_MUL : t.groundDecel;
+    if (dir === 0) b.vx = approach(b.vx, 0, decel * dt);
     else if (b.vx * dir < 0) {
       const skidding = Math.abs(b.vx) > SKID_MIN_SPEED;
-      b.vx = approach(b.vx, dir * p.speedCap, t.skidDecel * dt);
+      b.vx = approach(b.vx, dir * p.speedCap, (ice ? t.skidDecel * ICE_SKID_MUL : t.skidDecel) * dt);
       return skidding;
     } else {
-      const accel = Math.abs(b.vx) > p.speedCap ? t.groundDecel : t.groundAccel;
+      const accel = Math.abs(b.vx) > p.speedCap ? decel : ice ? t.groundAccel * ICE_ACCEL_MUL : t.groundAccel;
       b.vx = approach(b.vx, dir * p.speedCap, accel * dt);
     }
   } else if (dir === 0) {
@@ -343,7 +367,7 @@ function stepPound(p: PlayerState, grid: TileGrid, platforms: readonly PlatformS
   p.mode = 'poundRecover';
   p.modeTimer = t.poundRecover;
   p.grounded = true;
-  p.climbLeft = t.climbBudget;
+  p.climbLeft = climbBudgetOf(p, t);
 }
 
 /** Kurze Erholung am Boden. Gibt true zurück, wenn sie in diesem Schritt endet. */

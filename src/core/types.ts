@@ -1,7 +1,7 @@
 // Gemeinsame Typen der Spiellogik. Kein Phaser, kein DOM.
 import type { ExitKind } from './save.ts';
 
-export const Cell = { Empty: 0, Ground: 1, Rock: 2, Crate: 3, CrateUsed: 4, HiddenCrate: 5, LeafPad: 6, Water: 7 } as const;
+export const Cell = { Empty: 0, Ground: 1, Rock: 2, Crate: 3, CrateUsed: 4, HiddenCrate: 5, LeafPad: 6, Water: 7, Ice: 8 } as const;
 export type Cell = (typeof Cell)[keyof typeof Cell];
 
 export interface Held { left: boolean; right: boolean; up: boolean; down: boolean; jump: boolean; action: boolean }
@@ -10,9 +10,9 @@ export interface InputFrame extends Held { jumpPressed: boolean; jumpReleased: b
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Body extends Rect { vx: number; vy: number }
 
-export type ItemKind = 'helm' | 'sling' | 'enzian';
+export type ItemKind = 'helm' | 'sling' | 'crampons' | 'enzian';
 /** Das Spezial-Item, das Kraxel trägt (höchstens eins). */
-export type SpecialItem = 'sling';
+export type SpecialItem = 'sling' | 'crampons';
 export type CrateContent = { kind: 'crystal' } | { kind: 'multi' } | { kind: 'item'; item: ItemKind };
 
 export interface KeyValueStore { getItem(k: string): string | null; setItem(k: string, v: string): void }

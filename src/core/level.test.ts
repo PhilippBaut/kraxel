@@ -21,6 +21,13 @@ describe('parseLevel', () => {
     expect(() => parseLevel('t', 'name: x\nworld: 1\n---\n..\n.?')).toThrowError(LevelError);
     try { parseLevel('t', 'name: x\nworld: 1\n---\n..\n.?'); } catch (e) { expect((e as LevelError).line).toBe(5); }
   });
+  it('I ist festes Eis, T eine Steigeisen-Kiste', () => {
+    const l = parseLevel('t', 'name: x\nworld: 1\n---\n.T.\nPI.\n###');
+    expect(l.cells[4]).toBe(Cell.Ice);
+    expect(l.cells[1]).toBe(Cell.Crate);
+    expect(l.crates.get(1)).toEqual({ kind: 'item', item: 'crampons' });
+    expect(parseLevel('t', 'name: x\nworld: 1\n---\nPI.\n###').start).toEqual({ cx: 0, cy: 0 });
+  });
   it('füllt kürzere Zeilen mit leeren Zellen auf', () => {
     const l = parseLevel('t', 'name: x\nworld: 1\n---\nP\n####');
     expect([l.width, l.height]).toEqual([4, 2]);

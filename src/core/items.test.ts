@@ -130,3 +130,89 @@ describe('Spezial-Item und Enzian', () => {
     expect(b.player.special).toBe('sling');
   });
 });
+
+describe('Steigeisen', () => {
+  const give = (s: GameState, sp: 'sling' | 'crampons' | null, helm = true) => { s.player.helm = helm; s.player.special = sp; };
+
+  it('T ohne Helm gibt Helm, mit Helm Steigeisen (setzt auch den Helm), mit Steigeisen +10 Kristalle', () => {
+    const a = gameFrom(withCrate('T'));
+    openAndCollect(a);
+    expect(a.player.helm).toBe(true);
+    expect(a.player.special).toBe(null);
+
+    const b = gameFrom(withCrate('T'));
+    b.player.helm = true;
+    const ev = openAndCollect(b);
+    expect(b.player.special).toBe('crampons');
+    expect(b.player.helm).toBe(true);
+    expect(ev).toContainEqual({ type: 'powerUp', item: 'crampons' });
+
+    const c = gameFrom(withCrate('T'));
+    give(c, 'crampons');
+    openAndCollect(c);
+    expect(c.session.crystals).toBe(10);
+    expect(c.player.special).toBe('crampons');
+  });
+
+  it('ein neues Spezial-Item ersetzt das alte, in beide Richtungen', () => {
+    const a = gameFrom(withCrate('T'));
+    give(a, 'sling');
+    openAndCollect(a);
+    expect(a.player.special).toBe('crampons');
+    expect(a.session.crystals).toBe(0);
+
+    const b = gameFrom(withCrate('J'));
+    give(b, 'crampons');
+    openAndCollect(b);
+    expect(b.player.special).toBe('sling');
+    expect(b.session.crystals).toBe(0);
+  });
+
+  it('ein Treffer nimmt die Steigeisen, der Helm bleibt', () => {
+    const s = gameFrom(['..........', '..........', '.P......k.', '##########']);
+    give(s, 'crampons');
+    s.enemies.forEach((e) => { e.active = true; e.body.x = s.player.body.x + 4; e.body.y = s.player.body.y; });
+    runGame(s, [[{}, 2]]);
+    expect(s.player.special).toBe(null);
+    expect(s.player.helm).toBe(true);
+    expect(s.phase).toBe('playing');
+  });
+
+  it('Schleuder-Steine gibt es mit Steigeisen nicht', () => {
+    const s = gameFrom(['..........', '.P........', '##########']);
+    give(s, 'crampons');
+    runGame(s, [[{ action: true }, 3]]);
+    expect(s.pebbles.length).toBe(0);
+  });
+
+  it('Start mit Steigeisen: nach Tod und Levelneustart wieder da; im Level gefunden: nach dem Tod weg', () => {
+    const L = parseLevel('t', 'name: t\nworld: 1\n---\n.......\nP......\n#######');
+    const a = createGame(L, undefined, { special: 'crampons' });
+    expect(a.player.special).toBe('crampons');
+    expect(a.player.helm).toBe(true);
+    killPlayer(a);
+    respawn(a); // wie bei der Schleuder: am Steinmännchen ohne Spezial-Item
+    expect(a.player.special).toBe(null);
+    restartLevel(a); // der Neustart des Levels stellt die mitgebrachten Steigeisen wieder her
+    expect(a.player.special).toBe('crampons');
+    expect(a.player.helm).toBe(true);
+
+    const b = createGame(L);
+    b.player.helm = true;
+    b.player.special = 'crampons';
+    killPlayer(b);
+    respawn(b);
+    expect(b.player.special).toBe(null);
+  });
+
+  it('runAfterLevel gibt die Steigeisen weiter', () => {
+    const L = parseLevel('t', 'name: t\nworld: 1\n---\n.......\nP......\n#######');
+    const a = createGame(L);
+    a.player.helm = true;
+    a.player.special = 'crampons';
+    const run = runAfterLevel(newRun(), a);
+    expect(run.special).toBe('crampons');
+    const b = createGame(L, sessionFor(run), { helm: run.helm, special: run.special });
+    expect(b.player.special).toBe('crampons');
+  });
+});

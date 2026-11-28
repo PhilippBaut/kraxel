@@ -1,4 +1,4 @@
-// Kristalle, Edelweiß und Items (Helm, Schleuder, Goldener Enzian) als einsammelbare Körper.
+// Kristalle, Edelweiß und Items (Helm, Schleuder, Steigeisen, Goldener Enzian) als einsammelbare Körper.
 import { TILE } from '../config.ts';
 import { inWater, moveBody, overlaps } from './collide.ts';
 import { addCrystals } from './game.ts';
@@ -81,11 +81,12 @@ export function collectPickups(s: GameState): GameEvent[] {
     } else if (p.item === 'enzian') {
       s.player.enzian = ENZIAN_TIME;
       events.push({ type: 'powerUp', item: 'enzian' }, { type: 'enzianStart' });
-    } else if (p.item === 'sling') {
-      if (s.player.special === null) {
-        s.player.special = 'sling';
-        s.player.helm = true; // die Schleuder schließt den Helmschutz ein
-        events.push({ type: 'powerUp', item: 'sling' });
+    } else if (p.item === 'sling' || p.item === 'crampons') {
+      // Ein neues Spezial-Item ersetzt das alte; dasselbe nochmal gibt Kristalle.
+      if (s.player.special !== p.item) {
+        s.player.special = p.item;
+        s.player.helm = true; // jedes Spezial-Item schließt den Helmschutz ein
+        events.push({ type: 'powerUp', item: p.item });
       } else events.push(...addCrystals(s, HELM_BONUS_CRYSTALS));
     } else if (!s.player.helm) {
       s.player.helm = true;
