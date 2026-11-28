@@ -78,7 +78,7 @@ function initialPickups(level: LevelData, session: Session): PickupState[] {
 }
 
 function initialEnemies(level: LevelData): EnemyState[] {
-  return level.spawns.filter((sp) => sp.kind === 'beetle' || sp.kind === 'snail').map(createEnemy);
+  return level.spawns.filter((sp) => sp.kind === 'beetle' || sp.kind === 'snail' || sp.kind === 'penguin').map(createEnemy);
 }
 
 function initialBoss(level: LevelData): BossState | null {
@@ -320,7 +320,7 @@ export function stepGame(s: GameState, input: InputFrame, t: Tuning, view: ViewW
   stepBlocks(s, dt);
   events.push(...stepEnzian(s, t, dt));
   stepPickups(s.pickups, s.grid, dt, s.platforms);
-  stepEnemies(s.enemies, s.grid, view, dt, s.platforms);
+  events.push(...stepEnemies(s.enemies, s.grid, view, dt, s.platforms, s.player.body));
   if (input.actionPressed) events.push(...shoot(s));
   events.push(...stepPebbles(s, dt));
   events.push(...resolvePlayerEnemies(s, input, t));

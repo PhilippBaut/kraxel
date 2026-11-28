@@ -15,7 +15,7 @@ type KraxelFrame = (typeof KRAXEL_NAMES)[number];
 export type SpriteName =
   | KraxelFrame
   | 'crate' | 'crateUsed' | 'crystal' | 'edel' | 'helm' | 'sling' | 'glider' | 'crampon' | 'enzian'
-  | 'beetle' | 'beetleFlat' | 'snail' | 'stone' | 'cloud' | 'groundTop' | 'groundFill'
+  | 'beetle' | 'beetleFlat' | 'snail' | 'penguin1' | 'penguin2' | 'penguinWind' | 'penguinSlide' | 'penguinFlat' | 'stone' | 'cloud' | 'groundTop' | 'groundFill'
   | 'pebble' | 'leafPad'
   | 'log' | 'log3' | 'log4' | 'stoneSlab' | 'stoneSlab3' | 'stoneSlab4' | 'waterTop1' | 'waterTop2' | 'water'
   | 'iCrystal' | 'iEdel' | 'iEdelOff' | 'iHead' | 'iSling' | 'iCrampon' | 'cross' | 'crossGold' | 'cairn' | 'cairnFlag' | 'debris' | 'fallRock' | 'icicle' | 'iceDebris' | 'iceWaterTop1' | 'iceWaterTop2' | 'iceWater'
@@ -408,6 +408,60 @@ function snail(): PixelGrid {
   return outline(g);
 }
 
+/**
+ * Rutschpinguin: rundlicher Alpenpinguin in Schiefergrau mit heller Wampe, gelbem Schnabel und roter Bommelmütze.
+ * Alle Bilder schauen nach links. Zwei Watschelbilder, Ansetzen (geduckt, Flossen hoch), Rutschen (Bauch am Boden), besiegt (platt).
+ */
+function penguinHat(g: PixelGrid, dy = 0): void {
+  put(g, [[7, 1 + dy], [8, 1 + dy], [7, 2 + dy], [8, 2 + dy]], 'Y'); put(g, [[8, 2 + dy]], 'y');
+  ell(g, 8, 5 + dy, 4.6, 2.6, 'A', (_x, y) => y <= 5 + dy);
+  each(g, (c, x, y) => { if (c === 'A' && x >= 10) g[y][x] = 'a'; });
+  rect(g, 3, 6 + dy, 12, 6 + dy, 'P'); put(g, [[10, 6 + dy], [11, 6 + dy], [12, 6 + dy]], 'v');
+}
+
+function penguinBody(g: PixelGrid, dy: number, flipperUp: boolean): void {
+  ell(g, 8, 9.5 + dy, 6, 4.5, 'n');
+  each(g, (c, x, y) => { if (c === 'n' && x >= 12) g[y][x] = 'L'; });
+  ell(g, 6.5, 10.5 + dy, 3.4, 3.4, 'W', (_x, y) => y >= 8 + dy);
+  put(g, [[3, 8 + dy], [4, 8 + dy]], 'S'); put(g, [[2, 8 + dy], [3, 9 + dy]], 's');
+  put(g, [[5, 7 + dy]], 'W'); put(g, [[4, 7 + dy]], 'E');
+  if (flipperUp) { cap(g, 12, 9 + dy, 13, 6 + dy, 0.9, 'L'); cap(g, 2.5, 10 + dy, 2.5, 7 + dy, 0.9, 'L'); }
+  else { cap(g, 12.5, 9 + dy, 13.5, 12 + dy, 0.9, 'L'); }
+}
+
+function penguins(): { penguin1: PixelGrid; penguin2: PixelGrid; penguinWind: PixelGrid; penguinSlide: PixelGrid; penguinFlat: PixelGrid } {
+  const walk = (a: number, b: number): PixelGrid => {
+    const g = grid(16, 16);
+    penguinBody(g, 0, false);
+    penguinHat(g);
+    rect(g, a, 14, a + 2, 14, 'U'); rect(g, b, 14, b + 2, 14, 'u');
+    return outline(g);
+  };
+  const w = grid(16, 16);
+  penguinBody(w, 1, true);
+  penguinHat(w, 1);
+  rect(w, 3, 14, 5, 14, 'U'); rect(w, 9, 14, 11, 14, 'U');
+  const s = grid(16, 16);
+  ell(s, 8, 11.5, 6.6, 3.4, 'n', (_x, y) => y <= 13);
+  each(s, (c, x, y) => { if (c === 'n' && (x >= 12 || y >= 13)) s[y][x] = 'L'; });
+  ell(s, 7.5, 12.8, 4.2, 1.2, 'W');
+  cap(s, 2.5, 10, 1.5, 12.5, 0.9, 'L'); // Flosse nach vorn
+  rect(s, 13, 9, 14, 10, 'U'); put(s, [[14, 8]], 'u'); // Füße hinten in der Luft
+  ell(s, 4.5, 8.5, 3.6, 2.2, 'A', (_x, y) => y <= 8);
+  each(s, (c, x, y) => { if (c === 'A' && x >= 6) s[y][x] = 'a'; });
+  rect(s, 1, 9, 7, 9, 'P');
+  put(s, [[5, 6], [6, 6], [5, 7], [6, 7]], 'Y');
+  put(s, [[2, 11], [1, 11]], 'S'); put(s, [[3, 10]], 'E');
+  const f = grid(16, 16);
+  ell(f, 8, 13, 7, 2.5, 'n', (_x, y) => y <= 14);
+  each(f, (c, x, y) => { if (c === 'n' && x >= 11) f[y][x] = 'L'; });
+  ell(f, 7, 14, 4, 1, 'W', (_x, y) => y <= 14);
+  put(f, [[3, 12], [4, 12], [3, 13]], 'E'); put(f, [[2, 13], [1, 13]], 'S');
+  ell(f, 9.5, 10.5, 3.2, 1.6, 'A', (_x, y) => y <= 11); rect(f, 6, 11, 13, 11, 'P'); put(f, [[13, 9], [14, 9], [14, 10]], 'Y');
+  rect(f, 12, 14, 14, 14, 'U');
+  return { penguin1: walk(3, 9), penguin2: walk(5, 7), penguinWind: outline(w), penguinSlide: outline(s), penguinFlat: outline(f) };
+}
+
 function helm(): PixelGrid {
   const g = grid(16, 16);
   ell(g, 8, 10.5, 6, 6.5, 'Q', (_x, y) => y <= 9);
@@ -791,7 +845,7 @@ export function buildSprites(): Record<string, PixelGrid> {
   const base = strs(CAIRN);
   const crossGrid = cross();
   const sprites: Record<SpriteName, PixelGrid> = {
-    ...frames, ...crates(), ...beetles(),
+    ...frames, ...crates(), ...beetles(), ...penguins(),
     crystal: strs(CRYSTAL), edel: edel(), helm: helm(), sling: sling(), glider: glider(),
     crampon: crampon(), enzian: enzian(), pebble: strs(PEBBLE), leafPad: leafPad(),
     log: logSprite(2), log3: logSprite(3), log4: logSprite(4), stoneSlab: slabSprite(2), stoneSlab3: slabSprite(3), stoneSlab4: slabSprite(4),

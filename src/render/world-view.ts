@@ -44,6 +44,7 @@ const RUMBLE_PX = 1;
 const THIN_ICE_ALPHA = 0.85, CRACK_GRAINS = 3, BREAK_GRAINS = 12;
 /** Käfer: alle 0,15 s wird gespiegelt, das gibt zwei Laufbilder. */
 const BEETLE_STEP_TIME = 0.15;
+const PENGUIN_STEP_TIME = 0.2;
 const SHAKE_MS = 120, SHAKE_PX = 2;
 /** Murmelkönig: Eingraben wechselt nach DIG_SWITCH das Bild. Der weiße Blitz nach einem Treffer kommt aus dem Kern (`flash`), danach blinkt er bis zum Ende der Schonzeit. */
 const DIG_SWITCH = 0.2;
@@ -527,7 +528,7 @@ export class WorldView {
     }
   }
 
-  /** Beide Sprites schauen nach links; besiegte Gegner stehen 0,5 s flach (Schnecke kopfüber). */
+  /** Alle Sprites schauen nach links; besiegte Gegner stehen 0,5 s flach (Schnecke kopfüber). */
   private syncEnemies(list: EnemyState[], time: number): void {
     for (let i = 0; i < list.length; i++) {
       const e = list[i]!;
@@ -538,7 +539,10 @@ export class WorldView {
       const b = e.body;
       img.setPosition(Math.round(b.x + b.w / 2), Math.round(b.y + b.h) + 1);
       if (!e.alive) {
-        img.setTexture(e.kind === 'beetle' ? 'beetleFlat' : 'snail').setFlipX(false).setFlipY(e.kind === 'snail');
+        img.setTexture(e.kind === 'beetle' ? 'beetleFlat' : e.kind === 'penguin' ? 'penguinFlat' : 'snail').setFlipX(false).setFlipY(e.kind === 'snail');
+      } else if (e.kind === 'penguin') {
+        const tex = e.mode === 'slide' ? 'penguinSlide' : e.mode === 'windup' ? 'penguinWind' : Math.floor(time / PENGUIN_STEP_TIME) % 2 === 1 ? 'penguin2' : 'penguin1';
+        img.setTexture(tex).setFlipY(false).setFlipX(e.dir > 0);
       } else {
         const step = e.kind === 'beetle' && e.active && Math.floor(time / BEETLE_STEP_TIME) % 2 === 1;
         img.setTexture(e.kind).setFlipY(false).setFlipX(e.dir > 0 !== step);

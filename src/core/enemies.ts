@@ -1,4 +1,4 @@
-// Gegner: Krabbelkäfer und Stachelschnecke.
+// Gegner: Krabbelkäfer, Stachelschnecke und Rutschpinguin.
 import { TILE } from '../config.ts';
 import { inWater, isOnGround, moveBody, overlaps } from './collide.ts';
 import { damagePlayer } from './game.ts';
@@ -10,13 +10,29 @@ import type { EntitySpawn } from './level.ts';
 import type { Tuning } from './tuning.ts';
 import type { Body, GameEvent, InputFrame } from './types.ts';
 
-export type EnemyKind = 'beetle' | 'snail';
-export interface EnemyState { kind: EnemyKind; body: Body; dir: -1 | 1; active: boolean; alive: boolean; defeatTimer: number }
+export type EnemyKind = 'beetle' | 'snail' | 'penguin';
+/** Nur der Pinguin wechselt den Modus; Käfer und Schnecke bleiben bei `walk`. */
+export type EnemyMode = 'walk' | 'windup' | 'slide';
+export interface EnemyState {
+  kind: EnemyKind; body: Body; dir: -1 | 1; active: boolean; alive: boolean; defeatTimer: number;
+  mode: EnemyMode;
+  /** Restzeit im Modus `windup` oder `slide` (Sekunden). */
+  modeTimer: number;
+}
 
 export const ENEMY_SPEC: Readonly<Record<EnemyKind, { speed: number; w: number; h: number; stompable: boolean; turnAtEdges: boolean }>> = {
   beetle: { speed: 30, w: 12, h: 12, stompable: true, turnAtEdges: false },
   snail: { speed: 15, w: 14, h: 12, stompable: false, turnAtEdges: true },
+  penguin: { speed: 24, w: 14, h: 14, stompable: true, turnAtEdges: true },
 };
+
+/** Der Pinguin setzt an, wenn Kraxel waagerecht höchstens so weit (Mitte zu Mitte) entfernt ist ... */
+export const PENGUIN_RANGE_X = 6 * TILE;
+/** ... und senkrecht höchstens so weit. */
+export const PENGUIN_RANGE_Y = TILE;
+export const PENGUIN_WINDUP = 0.3;
+export const PENGUIN_SLIDE_SPEED = 150;
+export const PENGUIN_SLIDE_TIME = 2.0;
 
 const GRAVITY = 700;
 const MAX_FALL = 270;
@@ -25,12 +41,12 @@ const DEFEAT_TIME = 0.5;
 /** So weit dürfen die Füße beim Draufspringen im vorigen Schritt unter der Oberkante des Gegners liegen. */
 const STOMP_TOLERANCE = 4;
 
-/** `beetle` oder `snail`; läuft zunächst nach links (zum Spieler). */
+/** `beetle`, `snail` oder `penguin`; läuft zunächst nach links (zum Spieler). */
 export function createEnemy(sp: EntitySpawn): EnemyState {
-  const kind: EnemyKind = sp.kind === 'snail' ? 'snail' : 'beetle';
+  const kind: EnemyKind = sp.kind === 'snail' ? 'snail' : sp.kind === 'penguin' ? 'penguin' : 'beetle';
   const { w, h } = ENEMY_SPEC[kind];
   return {
-    kind, dir: -1, active: false, alive: true, defeatTimer: 0,
+    kind, dir: -1, active: false, alive: true, defeatTimer: 0, mode: 'walk', modeTimer: 0,
     body: { x: sp.cx * TILE + (TILE - w) / 2, y: (sp.cy + 1) * TILE - h, w, h, vx: 0, vy: 0 },
   };
 }
@@ -46,7 +62,48 @@ function groundAhead(e: EnemyState, grid: TileGrid, platforms: readonly Platform
   return grid.isSolid(Math.floor(x / TILE), Math.floor((b.y + b.h + 1) / TILE)) || platformTopAt(x, b.y + b.h, platforms) !== null;
 }
 
-export function stepEnemies(list: EnemyState[], grid: TileGrid, view: ViewWindow, dt: number, platforms: readonly PlatformState[] = []): void {
+const NO_EVENTS: GameEvent[] = [];
+
+/** Ist Kraxel in Reichweite des Pinguins (Körpermitten)? */
+function playerInRange(b: Body, player: Body): boolean {
+  return Math.abs(player.x + player.w / 2 - (b.x + b.w / 2)) <= PENGUIN_RANGE_X
+    && Math.abs(player.y + player.h / 2 - (b.y + b.h / 2)) <= PENGUIN_RANGE_Y;
+}
+
+/** Zustandswechsel des Pinguins: Watscheln, Ansetzen (steht still), Rutschen. */
+function stepPenguinMode(e: EnemyState, grid: TileGrid, dt: number, platforms: readonly PlatformState[], player: Body, events: GameEvent[]): void {
+  const b = e.body;
+  if (e.mode === 'walk') {
+    if (isOnGround(b, grid, platforms) && playerInRange(b, player)) {
+      e.mode = 'windup';
+      e.modeTimer = PENGUIN_WINDUP;
+      const dx = player.x + player.w / 2 - (b.x + b.w / 2);
+      if (dx !== 0) e.dir = dx > 0 ? 1 : -1; // Richtung steht ab hier fest
+    }
+  } else if (e.mode === 'windup') {
+    e.modeTimer -= dt;
+    if (e.modeTimer <= 1e-9) {
+      e.mode = 'slide';
+      e.modeTimer = PENGUIN_SLIDE_TIME;
+      events.push({ type: 'penguinSlide', x: b.x + b.w / 2, y: b.y + b.h / 2 });
+    }
+  } else {
+    e.modeTimer -= dt;
+    if (e.modeTimer <= 1e-9) e.mode = 'walk';
+  }
+}
+
+/** Ein rutschender Pinguin besiegt jeden wachen, lebenden Käfer und jede Schnecke, die er berührt. */
+function slideHits(list: EnemyState[], p: EnemyState, events: GameEvent[]): void {
+  for (const o of list) {
+    if (o === p || o.kind === 'penguin' || !o.alive || !o.active || !overlaps(p.body, o.body)) continue;
+    defeat(o, events);
+  }
+}
+
+/** Bewegt alle Gegner einen Schritt. `player` ist Kraxels Körper (der Pinguin richtet sich nach ihm). Liefert die Ereignisse (meist eine geteilte leere Liste: nicht verändern). */
+export function stepEnemies(list: EnemyState[], grid: TileGrid, view: ViewWindow, dt: number, platforms: readonly PlatformState[], player: Body): GameEvent[] {
+  let events = NO_EVENTS;
   for (const e of list) {
     if (!e.alive) {
       e.defeatTimer = Math.max(0, e.defeatTimer - dt);
@@ -57,14 +114,26 @@ export function stepEnemies(list: EnemyState[], grid: TileGrid, view: ViewWindow
       e.active = true;
     }
     const b = e.body, spec = ENEMY_SPEC[e.kind];
-    if (spec.turnAtEdges && isOnGround(b, grid, platforms) && !groundAhead(e, grid, platforms)) e.dir = e.dir > 0 ? -1 : 1;
-    b.vx = e.dir * spec.speed;
+    let speed = spec.speed, edges = spec.turnAtEdges;
+    if (e.kind === 'penguin') {
+      if (events === NO_EVENTS) events = [];
+      stepPenguinMode(e, grid, dt, platforms, player, events);
+      if (e.mode === 'windup') speed = 0; // beim Ansetzen steht er still
+      else if (e.mode === 'slide') { speed = PENGUIN_SLIDE_SPEED; edges = false; } // beim Rutschen dreht er nur an Wänden um
+    }
+    if (edges && isOnGround(b, grid, platforms) && !groundAhead(e, grid, platforms)) e.dir = e.dir > 0 ? -1 : 1;
+    b.vx = e.dir * speed;
     b.vy = Math.min(b.vy + GRAVITY * dt, MAX_FALL);
     const r = moveBody(b, dt, grid, 0, platforms);
     if (r.left || r.right) e.dir = r.left ? 1 : -1;
     if (b.y > grid.height * TILE) e.alive = false; // unter das Level gefallen
     if (inWater(b, grid)) e.alive = false; // im Bach verschwindet er ohne Besiegt-Effekt (`defeatTimer` bleibt 0)
+    if (e.alive && e.mode === 'slide') {
+      if (events === NO_EVENTS) events = [];
+      slideHits(list, e, events);
+    }
   }
+  return events;
 }
 
 export function defeat(e: EnemyState, events: GameEvent[]): void {

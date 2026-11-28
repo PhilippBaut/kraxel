@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { STEP, TILE } from '../config.ts';
+import { createCamera, stepCamera } from '../core/camera.ts';
 import { createGame, stepGame } from '../core/game.ts';
 import type { GameState } from '../core/game.ts';
 import { InputSampler } from '../core/input-frame.ts';
@@ -59,7 +60,7 @@ describe('Übungsplatz Eis: Aufbau', () => {
     const goal = spawnsOf('goal')[0]!;
     let plain = 0;
     for (let cx = goal.cx - 1; cx > s[0]!.cx; cx--) {
-      let flat = at(cx, lv.height - 1) === Cell.Ground;
+      let flat = at(cx, lv.height - 1) === Cell.Ground || at(cx, lv.height - 1) === Cell.Ice; // der Pinguin-Abschnitt hat Eisflächen
       for (let cy = 0; cy < lv.height - 4; cy++) if (at(cx, cy) !== Cell.Empty) flat = false;
       if (!flat) break;
       plain++;
@@ -251,11 +252,11 @@ describe('Übungsplatz Eis: Kette aus dünnem Eis', () => {
     expect(at(gapEnd, surface)).toBe(Cell.Ground);
     expect(gap).toBeGreaterThanOrEqual(4);
   });
-  it('liegt hinter dem Steinmännchen und lässt vor dem Ziel mindestens 25 glatte Spalten für den Pinguin-Abschnitt', () => {
+  it('liegt hinter dem Steinmännchen und lässt vor dem Ziel mindestens 25 flache Spalten für den Pinguin-Abschnitt', () => {
     expect(chainStart).toBeGreaterThan(checkpointCx + 8); // Anlaufstrecke
     expect(goalCx - gapEnd).toBeGreaterThanOrEqual(25);
     for (let cx = gapEnd; cx < goalCx; cx++) {
-      expect(at(cx, lv.height - 1), `Boden ${cx}`).toBe(Cell.Ground);
+      expect([Cell.Ground, Cell.Ice], `Boden ${cx}`).toContain(at(cx, lv.height - 1));
       for (let cy = 0; cy < lv.height - 4; cy++) expect(at(cx, cy), `frei ${cx}/${cy}`).toBe(Cell.Empty);
     }
   });
@@ -265,7 +266,7 @@ describe('Übungsplatz Eis: Kette aus dünnem Eis', () => {
       placePlayer(s, startCx, floor);
       let broke = 0;
       const sampler = new InputSampler();
-      for (let i = 0; i < 400; i++) {
+      for (let i = 0; i < 400 && !over(s); i++) { // bis zur Landung hinter der Lücke; dahinter beginnt der Pinguin-Abschnitt
         for (const e of stepGame(s, sampler.sample(held(jumpAt(lead)(i, s))), DEFAULT_TUNING, { x: 0, w: 512 }, STEP)) if (e.type === 'iceBreak') broke++;
       }
       expect(broke, `Absprung ${lead}`).toBe(0);
@@ -294,5 +295,84 @@ describe('Übungsplatz Eis: Kette aus dünnem Eis', () => {
     expect(ev.some((e) => e.type === 'iceBreak')).toBe(true);
     runGame(s, [[{}, 60]]);
     expect(s.phase === 'dying' || s.player.mode === 'dead').toBe(true);
+  });
+});
+
+describe('Übungsplatz Eis: Pinguin-Abschnitt', () => {
+  const goalCx = spawnsOf('goal')[0]!.cx;
+  const penguins = spawnsOf('penguin');
+  const beetles = spawnsOf('beetle');
+  const viewH = 256;
+  const levelPx = { w: lv.width * TILE, h: lv.height * TILE };
+
+  it('Aufbau: mindestens 2 Pinguine auf Eis hinter der Lücke, ein Käfer auf derselben Eisfläche', () => {
+    expect(penguins.length).toBeGreaterThanOrEqual(2);
+    for (const p of penguins) {
+      expect(p.cx).toBeGreaterThan(gapEnd);
+      expect(p.cx).toBeLessThan(goalCx);
+      expect(at(p.cx, p.cy + 1), `Eis unter Pinguin ${p.cx}`).toBe(Cell.Ice);
+    }
+    const first = penguins[0]!;
+    expect(beetles.some((b) => b.cx < first.cx && first.cx - b.cx <= 6 && at(b.cx, b.cy + 1) === Cell.Ice), 'Käfer zwischen Eingang und erstem Pinguin').toBe(true);
+  });
+
+  it('der Pinguin rutscht auf Kraxel zu und besiegt den Käfer dazwischen, bevor er Kraxel trifft', () => {
+    const first = penguins[0]!, beetle = beetles.find((b) => b.cx < first.cx)!;
+    const s = createGame(lv);
+    s.player.helm = true;
+    placePlayer(s, first.cx - 6, floor); // gerade noch in Reichweite des Pinguins
+    const sampler = new InputSampler();
+    const cam = createCamera(s.player, { w: 512, h: viewH }, levelPx);
+    const events: Array<{ type: string }> = [];
+    for (let i = 0; i < 300 && !events.some((e) => e.type === 'enemyDefeated' || e.type === 'hurt'); i++) {
+      events.push(...stepGame(s, sampler.sample(held({})), DEFAULT_TUNING, { x: cam.x, w: 512 }, STEP));
+      stepCamera(cam, s.player, { w: 512, h: viewH }, levelPx, STEP);
+    }
+    const kinds = events.map((e) => e.type);
+    expect(kinds).toContain('penguinSlide');
+    expect(kinds.indexOf('enemyDefeated')).toBeGreaterThanOrEqual(0);
+    expect(kinds).not.toContain('hurt');
+    expect(s.enemies.find((e) => e.kind === 'beetle')!.alive).toBe(false);
+    expect(s.enemies.find((e) => e.kind === 'penguin')!.alive).toBe(true);
+  });
+
+  /**
+   * Der Bot rennt nach rechts; vor einem Gegner vor ihm springt er: auf einen rutschenden Pinguin zu aus 20–75 px,
+   * auf einen watschelnden Pinguin oder einen Käfer aus 10–42 px. Den Rest des Levels (Grube, Kette, Wand) fährt er wie im Test oben.
+   */
+  function botRun(viewW: number): { s: GameState; events: Array<{ type: string }> } {
+    const s = createGame(lv);
+    s.player.helm = true;
+    s.player.special = 'crampons';
+    const view = { w: viewW, h: viewH };
+    const cam = createCamera(s.player, view, levelPx);
+    const sampler = new InputSampler();
+    const events: Array<{ type: string }> = [];
+    for (let i = 0; i < 2600 && s.phase === 'playing'; i++) {
+      const b = s.player.body, mid = b.x + b.w / 2;
+      const nearPit = mid > (pitStart - 1.5) * TILE && mid < pitStart * TILE;
+      const nearChain = mid > (chainEnd - 0.5) * TILE && mid < (chainEnd + 2.5) * TILE;
+      const nearWall = mid > (WALL_CX - 1.2) * TILE && mid < (WALL_CX + 6) * TILE;
+      let dodge = false;
+      for (const e of s.enemies) {
+        if (!e.alive) continue;
+        const dx = e.body.x + e.body.w / 2 - mid;
+        if (e.kind === 'penguin' && e.mode === 'slide') dodge ||= dx > 20 && dx < 75;
+        else dodge ||= dx > 10 && dx < 42;
+      }
+      events.push(...stepGame(s, sampler.sample(held({ right: true, jump: nearPit || nearWall || nearChain || dodge, up: nearWall })), DEFAULT_TUNING, { x: cam.x, w: viewW }, STEP));
+      stepCamera(cam, s.player, view, levelPx, STEP);
+    }
+    return { s, events };
+  }
+
+  it('ein Lauf von P zum Ziel mit wachen Pinguinen und echter Kamera bleibt ohne Treffer (hochkant, mittel, quer)', () => {
+    for (const viewW of [256, 416, 512]) {
+      const { s, events } = botRun(viewW);
+      const kinds = events.map((e) => e.type);
+      expect(kinds.filter((t) => t === 'hurt'), `Bild ${viewW}: Treffer`).toEqual([]);
+      expect(s.phase, `Bild ${viewW}`).toBe('goal');
+      expect(kinds, `Bild ${viewW}: ein Pinguin war wach und rutschte`).toContain('penguinSlide');
+    }
   });
 });

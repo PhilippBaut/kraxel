@@ -26,7 +26,7 @@ export type GameEvent =
   | { type: 'iceCrack'; cx: number; cy: number; stage: 1 | 2 | 3 } | { type: 'iceBreak'; cx: number; cy: number }
   | { type: 'crystal'; x: number; y: number; fromCrate: boolean }
   | { type: 'itemSpawn'; item: ItemKind; cx: number; cy: number } | { type: 'powerUp'; item: ItemKind }
-  | { type: 'stomp'; x: number; y: number } | { type: 'enemyDefeated'; x: number; y: number }
+  | { type: 'stomp'; x: number; y: number } | { type: 'enemyDefeated'; x: number; y: number } | { type: 'penguinSlide'; x: number; y: number }
   | { type: 'shoot' } | { type: 'pebblePop'; x: number; y: number }
   | { type: 'arenaClose' } | { type: 'bossDig' } | { type: 'bossPop' } | { type: 'bossHit'; hits: number } | { type: 'bossDefeated' } | { type: 'bossThrow' }
   | { type: 'enzianStart' } | { type: 'enzianEnd' }

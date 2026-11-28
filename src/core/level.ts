@@ -4,7 +4,7 @@ import type { CrateContent } from './types.ts';
 import { TileGrid } from './grid.ts';
 import type { PlatformSpec } from './platforms.ts';
 
-export type SpawnKind = 'crystal' | 'edelweiss' | 'beetle' | 'snail' | 'checkpoint' | 'goal' | 'secretGoal' | 'fallingRock' | 'boss';
+export type SpawnKind = 'crystal' | 'edelweiss' | 'beetle' | 'snail' | 'penguin' | 'checkpoint' | 'goal' | 'secretGoal' | 'fallingRock' | 'boss';
 export interface EntitySpawn { kind: SpawnKind; cx: number; cy: number; index: number }
 export interface LevelData {
   id: string; name: string; world: number; width: number; height: number;
@@ -49,6 +49,8 @@ const CRATE_CHARS: Record<string, CrateContent> = {
 const SPAWN_CHARS: Record<string, { kind: SpawnKind; index: number }> = {
   c: { kind: 'crystal', index: 0 }, '1': { kind: 'edelweiss', index: 0 }, '2': { kind: 'edelweiss', index: 1 },
   '3': { kind: 'edelweiss', index: 2 }, k: { kind: 'beetle', index: 0 }, s: { kind: 'snail', index: 0 },
+  /** p: Rutschpinguin (16×16, steht auf dem Boden). */
+  p: { kind: 'penguin', index: 0 },
   S: { kind: 'checkpoint', index: 0 }, Z: { kind: 'goal', index: 0 },
   G: { kind: 'secretGoal', index: 0 },
   /** R: Brocken an der Decke; die Zelle selbst bleibt leer. */
@@ -173,7 +175,7 @@ export function validateLevel(l: LevelData, o: { requireEdelweiss: boolean; requ
       problems.push(`Der Brocken R bei ${s.cx},${s.cy} braucht feste Decke direkt darüber (Reihe ${s.cy - 1}) oder Reihe 0.`);
     }
     if (s.kind !== 'boss' && g.isSolid(s.cx, s.cy)) problems.push(`${s.kind} bei ${s.cx},${s.cy} liegt in einer festen Zelle.`);
-    if ((s.kind === 'beetle' || s.kind === 'snail') && !g.isSolid(s.cx, s.cy + 1) && !startsOnPlatform(l, s)) {
+    if ((s.kind === 'beetle' || s.kind === 'snail' || s.kind === 'penguin') && !g.isSolid(s.cx, s.cy + 1) && !startsOnPlatform(l, s)) {
       problems.push(`${s.kind} bei ${s.cx},${s.cy} hat keinen festen Boden darunter.`);
     }
   }

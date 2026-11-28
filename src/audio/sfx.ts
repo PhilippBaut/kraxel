@@ -4,7 +4,7 @@ import type { GameEvent } from '../core/types.ts';
 
 export type SoundName = 'jump' | 'wallJump' | 'bump' | 'crate' | 'crystal' | 'item' | 'powerUp' | 'stomp' | 'pound' | 'rockBreak'
   | 'hurt' | 'death' | 'checkpoint' | 'edelweiss' | 'extraLife' | 'goal' | 'select' | 'shoot' | 'sparkle' | 'bounce' | 'rumble' | 'icicleWarn' | 'icicleBreak'
-  | 'iceCrack' | 'iceBreak' | 'bossDig' | 'bossPop' | 'bossHit' | 'bossDefeated' | 'bossThrow' | 'doorSlam';
+  | 'iceCrack' | 'iceBreak' | 'bossDig' | 'bossPop' | 'bossHit' | 'bossDefeated' | 'bossThrow' | 'doorSlam' | 'penguinSlide';
 
 /** Eine Note: Frequenz f (Hz), optional gleitend nach f2, Dauer d (s). Bei Rauschen zählt nur d. */
 export interface SoundDef {
@@ -53,6 +53,8 @@ export const SOUND_DEFS: Readonly<Record<SoundName, SoundDef>> = {
   bossDefeated: { wave: 'triangle', vol: 0.85, notes: [{ f: 392, d: 0.14 }, { f: 330, d: 0.14 }, { f: 262, d: 0.14 }, { f: 196, d: 0.16 }, { f: 130, f2: 50, d: 0.5 }] },
   bossThrow: { wave: 'triangle', vol: 0.7, notes: [{ f: 300, f2: 700, d: 0.06 }, { f: 700, f2: 260, d: 0.08 }] },
   doorSlam: { wave: 'sawtooth', vol: 0.8, notes: [{ f: 110, f2: 40, d: 0.1 }, { f: 60, f2: 30, d: 0.3 }] },
+  // Pinguin: Schwupp beim Losrutschen, kurzes Gleiten abwärts mit einem Pfiff obenauf.
+  penguinSlide: { wave: 'triangle', vol: 0.6, notes: [{ f: 500, f2: 900, d: 0.05 }, { f: 900, f2: 300, d: 0.14 }] },
   // Blätterpolster: federndes Boing.
   bounce: { wave: 'triangle', vol: 0.9, notes: [{ f: 200, f2: 620, d: 0.08 }, { f: 620, f2: 360, d: 0.07 }, { f: 360, f2: 520, d: 0.08 }] },
 };
@@ -63,7 +65,7 @@ export const EVENT_SOUND: Readonly<Partial<Record<GameEvent['type'], SoundName>>
   hurt: 'hurt', death: 'death', checkpoint: 'checkpoint', edelweiss: 'edelweiss', extraLife: 'extraLife', goal: 'goal',
   // Der Kiesel-Treffer läuft über `enemyDefeated` (Stomp-Klang); das Zerplatzen an der Wand bleibt still.
   shoot: 'shoot', bounce: 'bounce', enzianStart: 'sparkle', rockWarn: 'rumble', iceCrack: 'iceCrack', iceBreak: 'iceBreak',
-  arenaClose: 'doorSlam', bossDig: 'bossDig', bossPop: 'bossPop', bossHit: 'bossHit', bossDefeated: 'bossDefeated', bossThrow: 'bossThrow',
+  penguinSlide: 'penguinSlide', arenaClose: 'doorSlam', bossDig: 'bossDig', bossPop: 'bossPop', bossHit: 'bossHit', bossDefeated: 'bossDefeated', bossThrow: 'bossThrow',
 };
 
 /** Abweichende Klänge in Welt 2 (Eiswelt). */
