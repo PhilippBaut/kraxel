@@ -200,8 +200,8 @@ describe('Speicherstand: Versionsliste LEVEL_REVS', () => {
   const stand = (extra: Record<string, unknown> = {}) => ({ ...defaultSave(), levels: { '1-1': rec(60), '1-F': rec(300), 'x-1': rec(7) }, levelRevs: { '1-F': 1 }, ...extra });
   const laden = (d: unknown, revs?: Readonly<Record<string, number>>) => loadSave({ getItem: () => JSON.stringify(d), setItem: () => {} }, revs);
 
-  it('die Tabelle enthält 1-F und 2-1', () => {
-    expect(LEVEL_REVS).toEqual({ '1-F': 1, '2-1': 1 });
+  it('die Tabelle enthält 1-F, 2-1 und 2-2', () => {
+    expect(LEVEL_REVS).toEqual({ '1-F': 1, '2-1': 1, '2-2': 1 });
   });
   it('ein alter x-1-Eintrag ohne Fassung geht verloren, alles andere bleibt', () => {
     const d = laden(stand(), FAKE);
@@ -249,5 +249,23 @@ describe('Speicherstand: Fassung von 2-1 (echtes Level statt Platzhalter)', () =
   it('ein Stand mit 2-1-Eintrag in Fassung 1 behält ihn', () => {
     const d = laden(stand({ '1-F': 1, '2-1': 1 }));
     expect(d.levels['2-1']).toEqual(rec(4));
+  });
+});
+
+describe('Speicherstand: Fassung von 2-2 (echtes Level statt Platzhalter)', () => {
+  const rec = (bestTime: number | null, secret: boolean) => ({ bestTime, edelweiss: [false, false, false], completed: true, exits: { normal: !secret, secret } });
+  const stand = (levelRevs: Record<string, number>) => ({ ...defaultSave(), levels: { '1-1': rec(60, false), '2-1': rec(90, false), '2-2': rec(3, true) }, levelRevs });
+  const laden = (d: unknown) => loadSave({ getItem: () => JSON.stringify(d), setItem: () => {} });
+
+  it('ein Stand mit 2-2-Eintrag ohne Fassung verliert ihn samt geheimem Ausgang; 1-1 und 2-1 bleiben', () => {
+    const d = laden(stand({ '1-F': 1, '2-1': 1 }));
+    expect(d.levels['2-2']).toBeUndefined();
+    expect(d.levels['1-1']).toEqual(rec(60, false));
+    expect(d.levels['2-1']).toEqual(rec(90, false));
+    expect(d.levelRevs['2-2']).toBe(1);
+  });
+  it('ein Stand mit 2-2-Eintrag in Fassung 1 behält ihn', () => {
+    const d = laden(stand({ '1-F': 1, '2-1': 1, '2-2': 1 }));
+    expect(d.levels['2-2']).toEqual(rec(3, true));
   });
 });

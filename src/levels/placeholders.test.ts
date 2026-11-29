@@ -1,5 +1,5 @@
-// Platzhalter-Level 2-2 bis 2-F: gültig, kurz, mit Eis, beim Gipfelkreuz endbar. 2-2 hat zusätzlich das geheime Gipfelkreuz G.
-// 2-1 ist inzwischen ein echtes Level (eigene Tests in level-2-1.test.ts).
+// Platzhalter-Level 2-3 bis 2-F: gültig, kurz, mit Eis, beim Gipfelkreuz endbar.
+// 2-1 und 2-2 sind inzwischen echte Level (eigene Tests in level-2-1.test.ts und level-2-2.test.ts).
 import { describe, expect, it } from 'vitest';
 import { createGame, stepGame } from '../core/game.ts';
 import { STEP, TILE } from '../config.ts';
@@ -11,7 +11,7 @@ import { natuerlicherSpieler, runGame } from '../core/test-helpers.ts';
 import type { GameEvent, Held } from '../core/types.ts';
 import { LEVELS } from './index.ts';
 
-const IDS = ['2-2', '2-3', '2-4', '2-F'];
+const IDS = ['2-3', '2-4', '2-F'];
 const rows = (id: string) => LEVELS[id].split('\n').slice(LEVELS[id].split('\n').indexOf('---') + 1);
 
 describe('Platzhalter-Level', () => {
@@ -29,9 +29,9 @@ describe('Platzhalter-Level', () => {
     });
   }
 
-  it('nur 2-2 hat ein geheimes Gipfelkreuz', () => {
+  it('kein Platzhalter hat ein geheimes Gipfelkreuz', () => {
     for (const id of IDS) {
-      expect([id, parseLevel(id, LEVELS[id]).spawns.filter((s) => s.kind === 'secretGoal').length]).toEqual([id, id === '2-2' ? 1 : 0]);
+      expect([id, parseLevel(id, LEVELS[id]).spawns.filter((s) => s.kind === 'secretGoal').length]).toEqual([id, 0]);
     }
   });
 
@@ -47,11 +47,6 @@ describe('Platzhalter-Level', () => {
       const ev = dauerlauf(createGame(parseLevel(id, LEVELS[id])));
       expect([id, ev.find((e) => e.type === 'goal')]).toEqual([id, expect.objectContaining({ exit: 'normal' })]);
     }
-  });
-
-  it('in 2-2 führt ein Lauf nach links die kurze Treppe hinauf zum geheimen Gipfelkreuz G', () => {
-    const ev = dauerlauf(createGame(parseLevel('2-2', LEVELS['2-2'])), { left: true });
-    expect(ev.find((e) => e.type === 'goal')).toEqual(expect.objectContaining({ exit: 'secret' }));
   });
 
   /** Natürlicher Spieler (siehe `natuerlicherSpieler`), als Text: `ok`, `Tod bei Kachel …`, `falscher Ausgang` oder `Zeitüberschreitung bei Kachel …`. */
@@ -74,7 +69,7 @@ describe('Platzhalter-Level', () => {
         }
       }
     }
-    expect(n).toBe(48);
+    expect(n).toBe(36);
     expect(fehler).toEqual([]);
   });
 
