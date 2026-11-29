@@ -11,9 +11,10 @@ export interface SaveData { version: 2; levels: Record<string, LevelRecord>; mut
 
 /**
  * Fassung der Level-Einträge je Level-ID. Stimmt die gespeicherte Fassung nicht mit dieser Tabelle überein, wird der Eintrag dieses Levels einmal verworfen (Version 2 bleibt).
- * 1-F war zuerst ein Platzhalter, der in Sekunden zu schaffen war. Wird ein Platzhalter-Level durch das echte ersetzt, kommt seine ID mit der nächsten Fassung hierher.
+ * 1-F war zuerst ein Platzhalter, der in Sekunden zu schaffen war. Wird ein Platzhalter-Level durch das echte ersetzt, kommt seine ID mit der nächsten Fassung hierher
+ * (2-1: echtes Level „Verschneite Alm“ statt Platzhalter).
  */
-export const LEVEL_REVS: Readonly<Record<string, number>> = { '1-F': 1 };
+export const LEVEL_REVS: Readonly<Record<string, number>> = { '1-F': 1, '2-1': 1 };
 
 export function defaultSave(): SaveData {
   return { version: 2, levels: {}, muted: false, musicMuted: false, lastNode: null, levelRevs: { ...LEVEL_REVS } };

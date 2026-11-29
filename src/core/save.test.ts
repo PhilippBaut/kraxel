@@ -138,15 +138,16 @@ describe('Speicherstand: Fassung von 1-F (levelRevs)', () => {
   };
   const laden = (d: unknown) => loadSave({ getItem: () => JSON.stringify(d), setItem: () => {} });
 
-  it('der Standardstand trägt die Fassung 1 für 1-F', () => {
-    expect(defaultSave().levelRevs).toEqual({ '1-F': 1 });
+  it('der Standardstand trägt die Fassung 1 für 1-F (und die übrigen Einträge der Tabelle)', () => {
+    expect(defaultSave().levelRevs).toEqual({ ...LEVEL_REVS });
+    expect(defaultSave().levelRevs['1-F']).toBe(1);
   });
   it('ein Stand mit Platzhalter-1-F und ohne levelRevs verliert nur 1-F; 1-1 bis 1-4 und Einstellungen bleiben', () => {
     const d = laden(alterStand());
     expect(Object.keys(d.levels).sort()).toEqual(['1-1', '1-2', '1-3', '1-4']);
     expect(d.levels['1-4']).toEqual(rec(90, true));
     expect(d.muted).toBe(true); expect(d.musicMuted).toBe(true);
-    expect(d.levelRevs).toEqual({ '1-F': 1 });
+    expect(d.levelRevs).toEqual({ ...LEVEL_REVS });
   });
   it('lastNode auf dem nun gesperrten Teaser wird auf die Festung zurückgesetzt, andere Punkte bleiben', () => {
     expect(laden(alterStand()).lastNode).toBe('1-F');
@@ -174,7 +175,7 @@ describe('Speicherstand: Fassung von 1-F (levelRevs)', () => {
     const t = mem();
     t.setItem(SAVE_KEY_V1, JSON.stringify({ version: 1, muted: true, levels: { '1-1': { bestTime: 50, edelweiss: [true, false, false], completed: true } } }));
     const d = loadSave(t);
-    expect(d.levelRevs).toEqual({ '1-F': 1 });
+    expect(d.levelRevs).toEqual({ ...LEVEL_REVS });
     expect(d.levels['1-1']!.exits.normal).toBe(true);
   });
   it('kaputte levelRevs werfen nie und gelten als fehlend', () => {
@@ -182,14 +183,14 @@ describe('Speicherstand: Fassung von 1-F (levelRevs)', () => {
       let d: ReturnType<typeof loadSave> | undefined;
       expect(() => { d = laden({ ...alterStand(), levelRevs: bad }); }, JSON.stringify(bad)).not.toThrow();
       expect(d!.levels['1-F'], JSON.stringify(bad)).toBeUndefined();
-      expect(d!.levelRevs).toEqual({ '1-F': 1 });
+      expect(d!.levelRevs).toEqual({ ...LEVEL_REVS });
     }
   });
   it('recordResult, recordEdelweiss und withLastNode erhalten levelRevs', () => {
     const d = defaultSave();
-    expect(recordResult(d, '1-1', 50, [false, false, false]).data.levelRevs).toEqual({ '1-F': 1 });
-    expect(recordEdelweiss(d, '1-1', [true, false, false]).levelRevs).toEqual({ '1-F': 1 });
-    expect(withLastNode(d, '1-1').levelRevs).toEqual({ '1-F': 1 });
+    expect(recordResult(d, '1-1', 50, [false, false, false]).data.levelRevs).toEqual({ ...LEVEL_REVS });
+    expect(recordEdelweiss(d, '1-1', [true, false, false]).levelRevs).toEqual({ ...LEVEL_REVS });
+    expect(withLastNode(d, '1-1').levelRevs).toEqual({ ...LEVEL_REVS });
   });
 });
 
@@ -199,8 +200,8 @@ describe('Speicherstand: Versionsliste LEVEL_REVS', () => {
   const stand = (extra: Record<string, unknown> = {}) => ({ ...defaultSave(), levels: { '1-1': rec(60), '1-F': rec(300), 'x-1': rec(7) }, levelRevs: { '1-F': 1 }, ...extra });
   const laden = (d: unknown, revs?: Readonly<Record<string, number>>) => loadSave({ getItem: () => JSON.stringify(d), setItem: () => {} }, revs);
 
-  it('die Tabelle enthält vorerst nur 1-F', () => {
-    expect(LEVEL_REVS).toEqual({ '1-F': 1 });
+  it('die Tabelle enthält 1-F und 2-1', () => {
+    expect(LEVEL_REVS).toEqual({ '1-F': 1, '2-1': 1 });
   });
   it('ein alter x-1-Eintrag ohne Fassung geht verloren, alles andere bleibt', () => {
     const d = laden(stand(), FAKE);
@@ -230,5 +231,23 @@ describe('Speicherstand: Versionsliste LEVEL_REVS', () => {
   });
   it('ein verworfener Eintrag mit echtem 1-F lässt lastNode teaser zu pass-1 werden', () => {
     expect(laden(stand({ lastNode: 'teaser' }), FAKE).lastNode).toBe('pass-1');
+  });
+});
+
+describe('Speicherstand: Fassung von 2-1 (echtes Level statt Platzhalter)', () => {
+  const rec = (bestTime: number | null) => ({ bestTime, edelweiss: [false, false, false], completed: true, exits: { normal: true, secret: false } });
+  const stand = (levelRevs: Record<string, number>) => ({ ...defaultSave(), levels: { '1-1': rec(60), '1-F': rec(300), '2-1': rec(4) }, levelRevs });
+  const laden = (d: unknown) => loadSave({ getItem: () => JSON.stringify(d), setItem: () => {} });
+
+  it('ein Stand mit 2-1-Eintrag ohne Fassung verliert ihn; 1-1 und 1-F bleiben', () => {
+    const d = laden(stand({ '1-F': 1 }));
+    expect(d.levels['2-1']).toBeUndefined();
+    expect(d.levels['1-1']).toEqual(rec(60));
+    expect(d.levels['1-F']).toEqual(rec(300));
+    expect(d.levelRevs['2-1']).toBe(1);
+  });
+  it('ein Stand mit 2-1-Eintrag in Fassung 1 behält ihn', () => {
+    const d = laden(stand({ '1-F': 1, '2-1': 1 }));
+    expect(d.levels['2-1']).toEqual(rec(4));
   });
 });

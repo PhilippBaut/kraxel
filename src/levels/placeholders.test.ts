@@ -1,4 +1,5 @@
-// Platzhalter-Level 2-1 bis 2-F: gültig, kurz, mit Eis, beim Gipfelkreuz endbar. 2-2 hat zusätzlich das geheime Gipfelkreuz G.
+// Platzhalter-Level 2-2 bis 2-F: gültig, kurz, mit Eis, beim Gipfelkreuz endbar. 2-2 hat zusätzlich das geheime Gipfelkreuz G.
+// 2-1 ist inzwischen ein echtes Level (eigene Tests in level-2-1.test.ts).
 import { describe, expect, it } from 'vitest';
 import { createGame, stepGame } from '../core/game.ts';
 import { STEP, TILE } from '../config.ts';
@@ -6,11 +7,11 @@ import { emptyHeld, InputSampler } from '../core/input-frame.ts';
 import { DEFAULT_TUNING } from '../core/tuning.ts';
 import { Cell } from '../core/types.ts';
 import { parseLevel, validateLevel } from '../core/level.ts';
-import { runGame } from '../core/test-helpers.ts';
+import { natuerlicherSpieler, runGame } from '../core/test-helpers.ts';
 import type { GameEvent, Held } from '../core/types.ts';
 import { LEVELS } from './index.ts';
 
-const IDS = ['2-1', '2-2', '2-3', '2-4', '2-F'];
+const IDS = ['2-2', '2-3', '2-4', '2-F'];
 const rows = (id: string) => LEVELS[id].split('\n').slice(LEVELS[id].split('\n').indexOf('---') + 1);
 
 describe('Platzhalter-Level', () => {
@@ -53,36 +54,12 @@ describe('Platzhalter-Level', () => {
     expect(ev.find((e) => e.type === 'goal')).toEqual(expect.objectContaining({ exit: 'secret' }));
   });
 
-  /**
-   * „Natürlicher Spieler“: hält rechts, springt voll (20 Bilder gehalten), sobald in `trigger` Kacheln eine Wand, Grube, Wasser oder dünnes Eis vor ihm liegt.
-   * `walk`: lässt alle 20 Bilder für ein Bild los und kommt so nie ins Rennen. Liefert, wie der Lauf endete.
-   */
+  /** Natürlicher Spieler (siehe `natuerlicherSpieler`), als Text: `ok`, `Tod bei Kachel …`, `falscher Ausgang` oder `Zeitüberschreitung bei Kachel …`. */
   const natuerlich = (id: string, trigger: number, walk: boolean): string => {
-    const g = createGame(parseLevel(id, LEVELS[id]));
-    const sampler = new InputSampler();
-    let sprungBeginn = -1000;
-    for (let f = 0; f < 3000; f++) {
-      const b = g.player.body;
-      const fussReihe = Math.floor((b.y + b.h - 1) / TILE);
-      const vorn = (b.x + b.w) / TILE;
-      if (g.player.grounded && f - sprungBeginn > 20) {
-        for (let dx = 0; dx <= trigger; dx += 0.25) {
-          const cx = Math.floor(vorn + dx);
-          const vorne = g.grid.get(cx, fussReihe);
-          const unten = g.grid.get(cx, fussReihe + 1);
-          const wand = vorne !== Cell.Empty && vorne !== Cell.Water;
-          const grube = unten === Cell.Empty || unten === Cell.Water || unten === Cell.ThinIce;
-          if (wand || grube) { sprungBeginn = f; break; }
-        }
-      }
-      const rechts = !(walk && f % 20 === 19);
-      const ev = stepGame(g, sampler.sample({ ...emptyHeld(), right: rechts, jump: f - sprungBeginn < 20 }), DEFAULT_TUNING, { x: Math.max(0, b.x - 128), w: 256 }, STEP);
-      for (const e of ev) {
-        if (e.type === 'death') return `Tod bei Kachel ${(b.x / TILE).toFixed(1)}`;
-        if (e.type === 'goal') return e.exit === 'normal' ? 'ok' : `falscher Ausgang ${e.exit}`;
-      }
-    }
-    return `Zeitüberschreitung bei Kachel ${(g.player.body.x / TILE).toFixed(1)}`;
+    const r = natuerlicherSpieler(parseLevel(id, LEVELS[id]), trigger, walk);
+    if (r.ende === 'ziel') return 'ok';
+    if (r.ende === 'falscherAusgang') return 'falscher Ausgang';
+    return `${r.ende === 'tod' ? 'Tod' : 'Zeitüberschreitung'} bei Kachel ${r.kachel.toFixed(1)}`;
   };
 
   it('ein natürlicher Spieler erreicht in jedem Platzhalter bei jeder Auslöse-Entfernung, gehend und rennend, das normale Ziel', () => {
@@ -97,7 +74,7 @@ describe('Platzhalter-Level', () => {
         }
       }
     }
-    expect(n).toBe(60);
+    expect(n).toBe(48);
     expect(fehler).toEqual([]);
   });
 

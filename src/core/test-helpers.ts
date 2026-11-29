@@ -1,12 +1,14 @@
-// Nur für Tests: baut ein Raster aus Textzeilen.
+// Nur für Tests: baut ein Raster aus Textzeilen, lässt Spieler und Spiel laufen, und der „natürliche Spieler“ für Level-Tests.
 import { Cell } from './types.ts';
 import type { GameEvent, Held } from './types.ts';
-import { STEP, TILE } from '../config.ts';
+import { STEP, TILE, VIEW_H } from '../config.ts';
+import { createCamera, stepCamera } from './camera.ts';
 import { TileGrid } from './grid.ts';
 import { emptyHeld, InputSampler } from './input-frame.ts';
 import { createGame, stepGame } from './game.ts';
 import type { GameState, Session } from './game.ts';
 import { parseLevel } from './level.ts';
+import type { LevelData } from './level.ts';
 import { stepPlayer } from './player.ts';
 import type { PlayerState } from './player.ts';
 import { DEFAULT_TUNING } from './tuning.ts';
@@ -82,4 +84,43 @@ export function runGame(s: GameState, script: Script, t: Tuning = DEFAULT_TUNING
     }
   }
   return events;
+}
+
+/** Wie ein Lauf des natürlichen Spielers endete; `kachel` ist die linke Körperkante in Kacheln. */
+export interface NatuerlichesEnde { ende: 'ziel' | 'tod' | 'falscherAusgang' | 'zeit'; kachel: number }
+
+/**
+ * „Natürlicher Spieler“: hält rechts und springt voll (20 Bilder gehalten), sobald in `trigger` Kacheln vor ihm eine Wand, eine Grube,
+ * Wasser oder dünnes Eis liegt. `walk`: lässt alle 20 Bilder für ein Bild los und kommt so nie ins Rennen. Er läuft mit echter Kamera
+ * (Bildbreite `viewW`), Gegner werden also wie im Spiel geweckt; auf Gegner reagiert er nicht.
+ */
+export function natuerlicherSpieler(level: LevelData, trigger: number, walk: boolean, viewW = 256, maxSchritte = 3000): NatuerlichesEnde {
+  const g = createGame(level);
+  const view = { w: viewW, h: VIEW_H }, levelPx = { w: level.width * TILE, h: level.height * TILE };
+  const cam = createCamera(g.player, view, levelPx);
+  const sampler = new InputSampler();
+  let sprungBeginn = -1000;
+  for (let f = 0; f < maxSchritte; f++) {
+    const b = g.player.body;
+    const fussReihe = Math.floor((b.y + b.h - 1) / TILE);
+    const vorn = (b.x + b.w) / TILE;
+    if (g.player.grounded && f - sprungBeginn > 20) {
+      for (let dx = 0; dx <= trigger; dx += 0.25) {
+        const cx = Math.floor(vorn + dx);
+        const vorne = g.grid.get(cx, fussReihe);
+        const unten = g.grid.get(cx, fussReihe + 1);
+        const wand = vorne !== Cell.Empty && vorne !== Cell.Water;
+        const grube = unten === Cell.Empty || unten === Cell.Water || unten === Cell.ThinIce;
+        if (wand || grube) { sprungBeginn = f; break; }
+      }
+    }
+    const rechts = !(walk && f % 20 === 19);
+    const ev = stepGame(g, sampler.sample({ ...emptyHeld(), right: rechts, jump: f - sprungBeginn < 20 }), DEFAULT_TUNING, { x: cam.x, w: viewW }, STEP);
+    stepCamera(cam, g.player, view, levelPx, STEP);
+    for (const e of ev) {
+      if (e.type === 'death') return { ende: 'tod', kachel: b.x / TILE };
+      if (e.type === 'goal') return { ende: e.exit === 'normal' ? 'ziel' : 'falscherAusgang', kachel: b.x / TILE };
+    }
+  }
+  return { ende: 'zeit', kachel: g.player.body.x / TILE };
 }
