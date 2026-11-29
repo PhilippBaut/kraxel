@@ -3,14 +3,41 @@
 import { type PixelGrid, grid, ell, rect, put, outline, each } from './grid-ops.ts';
 
 /** Kacheln, die die ganze Zelle füllen (kein freier Rand); alle anderen Sprites liegen auf der Wiese. */
-export const FULL_TILES: readonly string[] = ['mapGrassA', 'mapGrassB', 'mapWater', 'mapPath'];
+export const FULL_TILES: readonly string[] = ['mapGrassA', 'mapGrassB', 'mapWater', 'mapPath', 'mapSnowA', 'mapSnowB', 'mapIce'];
 
 export const MAP_SPRITE_NAMES = [
   'mapGrassA', 'mapGrassB', 'mapWater', 'mapPath', 'mapDots',
   'mapTree', 'mapHill', 'mapFlower',
   'mapNodeOpen', 'mapNodeLocked', 'mapNodeDone', 'mapMark', 'mapHut', 'mapFortress', 'mapSign',
+  'mapSnowA', 'mapSnowB', 'mapIce', 'mapFir', 'mapIceRock', 'mapCrystal', 'mapGate',
 ] as const;
 export type MapSpriteName = (typeof MAP_SPRITE_NAMES)[number];
+
+/** Kachelzeichen der Karten je Welt (Welt 1 Wiese, Welt 2 Eis) und das zugehörige Sprite. `.` ist immer der Grundboden. */
+const TILE_SPRITES: Readonly<Record<number, Readonly<Record<string, MapSpriteName>>>> = {
+  1: { '.': 'mapGrassA', '~': 'mapWater', T: 'mapTree', '^': 'mapHill', f: 'mapFlower' },
+  2: { '.': 'mapSnowA', '~': 'mapIce', T: 'mapFir', '^': 'mapIceRock', '*': 'mapCrystal' },
+};
+const GROUND: Readonly<Record<number, readonly [MapSpriteName, MapSpriteName]>> = {
+  1: ['mapGrassA', 'mapGrassB'],
+  2: ['mapSnowA', 'mapSnowB'],
+};
+
+/** Sprite für ein Kachelzeichen einer Welt; wirft bei unbekanntem Zeichen oder unbekannter Welt. */
+export function mapTileFor(world: number, ch: string): MapSpriteName {
+  const t = TILE_SPRITES[world];
+  if (!t) throw new Error(`Unbekannte Kartenwelt ${world}`);
+  const s = t[ch];
+  if (!s) throw new Error(`Welt ${world}: unbekanntes Kachelzeichen "${ch}"`);
+  return s;
+}
+
+/** Grundboden der Welt in Variante A oder B (auch für den Seitenhintergrund). */
+export function mapGround(world: number, alt: boolean): MapSpriteName {
+  const g = GROUND[world];
+  if (!g) throw new Error(`Unbekannte Kartenwelt ${world}`);
+  return g[alt ? 1 : 0];
+}
 
 /** Wiese: Grundgrün mit ein paar Grashalmen, zwei Varianten, damit es nicht wie ein Muster wirkt. */
 function grass(tufts: ReadonlyArray<readonly [number, number]>, lights: ReadonlyArray<readonly [number, number]>): PixelGrid {
@@ -136,6 +163,73 @@ function sign(): PixelGrid {
   return outline(g);
 }
 
+/** Schnee: helles Weiß mit bläulichen Verwehungen und glitzernden Punkten, zwei Varianten. */
+function snow(drifts: ReadonlyArray<readonly [number, number]>, sparks: ReadonlyArray<readonly [number, number]>): PixelGrid {
+  const g = grid(16, 16);
+  rect(g, 0, 0, 15, 15, 'm');
+  for (const [x, y] of drifts) put(g, [[x, y], [x + 1, y], [x + 2, y], [x + 1, y + 1]], 'v');
+  put(g, sparks, 'W');
+  return g;
+}
+
+/** Gefrorener See: türkisches Eis mit weißen Rissen und Glanzstrichen. */
+function ice(): PixelGrid {
+  const g = grid(16, 16);
+  rect(g, 0, 0, 15, 15, 'h');
+  for (const [x, y] of [[2, 3], [9, 2], [6, 9], [12, 12]]) put(g, [[x, y], [x + 1, y], [x + 2, y]], 'W');
+  put(g, [[4, 6], [5, 7], [6, 7], [7, 8], [11, 5], [10, 6], [10, 7], [3, 13], [4, 12]], 'e');
+  put(g, [[13, 8], [1, 9], [8, 14]], 'X');
+  return g;
+}
+
+/** Verschneite Tanne: dunkle Stufen, weiße Schneehauben. */
+function fir(): PixelGrid {
+  const g = grid(16, 16);
+  rect(g, 7, 12, 8, 14, 'k');
+  for (const [top, half] of [[2, 2], [5, 4], [8, 5]] as const) {
+    for (let y = 0; y < 4; y++) rect(g, 8 - half + 1 - Math.round(y * 0.4) + 0, top + y, 7 + half - 1 + Math.round(y * 0.4), top + y, 'g');
+    rect(g, 8 - half + 2, top + 2, 7 + half - 2, top + 2, 'W');
+  }
+  put(g, [[7, 1], [8, 1], [7, 2], [8, 2]], 'g');
+  put(g, [[7, 1], [8, 1]], 'W');
+  return outline(g);
+}
+
+/** Eisfels: grau-weißer Brocken mit eisblauer Kante. */
+function iceRock(): PixelGrid {
+  const g = grid(16, 16);
+  ell(g, 8, 14, 6.5, 8, 'M', (_x, y) => y <= 13);
+  each(g, (c, x, y) => { if (c === 'M' && x + y * 0.6 > 13) g[y][x] = 'n'; });
+  put(g, [[5, 8], [6, 7], [7, 7], [8, 7], [6, 8], [7, 8]], 'W');
+  put(g, [[10, 9], [10, 10], [9, 11]], 'X');
+  return outline(g);
+}
+
+/** Drei kleine Eiskristalle statt Blumen. */
+function crystal(): PixelGrid {
+  const g = grid(16, 16);
+  for (const [x, y] of [[3, 4], [11, 8], [5, 12]] as const) {
+    put(g, [[x, y - 2], [x - 1, y - 1], [x, y - 1], [x + 1, y - 1], [x - 1, y], [x, y], [x + 1, y], [x, y + 1]], 'X');
+    put(g, [[x, y - 2], [x, y - 1]], 'W');
+    put(g, [[x + 1, y], [x, y + 1]], 'x');
+  }
+  return g;
+}
+
+/** Pass: Wegweiser mit Pfeil nach rechts auf dem Brett (gesperrt grau getönt von der Szene). */
+function gate(): PixelGrid {
+  const g = grid(16, 16);
+  rect(g, 7, 7, 8, 14, 'J'); rect(g, 8, 7, 8, 14, 'j');
+  rect(g, 1, 2, 12, 8, 'C');
+  rect(g, 1, 8, 12, 8, 'c');
+  put(g, [[13, 3], [13, 4], [13, 5], [13, 6], [13, 7], [14, 4], [14, 5], [14, 6]], 'C'); // Spitze
+  put(g, [[13, 8]], 'c');
+  rect(g, 3, 5, 10, 5, 'A'); // Pfeilschaft
+  put(g, [[9, 3], [9, 7], [10, 4], [10, 6], [11, 5]], 'A'); // Pfeilspitze
+  put(g, [[2, 3], [2, 7]], 'k');
+  return outline(g);
+}
+
 /** Alle Karten-Sprites; jeder Aufruf liefert frische Raster. */
 export function buildMapSprites(): Record<MapSpriteName, PixelGrid> {
   return {
@@ -147,5 +241,8 @@ export function buildMapSprites(): Record<MapSpriteName, PixelGrid> {
     mapNodeLocked: node('w', 'n', 'v', false),
     mapNodeDone: node('H', 'x', 'h', true),
     mapMark: mark(), mapHut: hut(), mapFortress: fortress(), mapSign: sign(),
+    mapSnowA: snow([[2, 5], [9, 11], [12, 3]], [[6, 2], [11, 13], [3, 12]]),
+    mapSnowB: snow([[5, 3], [11, 8], [2, 12]], [[9, 5], [1, 9], [13, 14]]),
+    mapIce: ice(), mapFir: fir(), mapIceRock: iceRock(), mapCrystal: crystal(), mapGate: gate(),
   };
 }

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { BASE } from './palette.ts';
-import { buildMapSprites, FULL_TILES, MAP_SPRITE_NAMES } from './map-tiles.ts';
+import { buildMapSprites, FULL_TILES, MAP_SPRITE_NAMES, mapGround, mapTileFor } from './map-tiles.ts';
+import { WORLD_MAPS } from '../maps/index.ts';
 import { buildSprites } from './sprites.ts';
 
 const M: Record<string, string[][]> = buildMapSprites();
@@ -49,5 +50,26 @@ describe('Karten-Grafik', () => {
     expect(t('mapNodeDone')).not.toEqual(t('mapNodeOpen'));
     expect(M.mapNodeDone.flat().includes('W')).toBe(true);
     expect(M.mapNodeLocked.flat().includes('W')).toBe(false);
+  });
+
+  it('Eiswelt-Kacheln und der Pass-Wegweiser sind da; Schnee und Eis füllen die Zelle', () => {
+    for (const n of ['mapSnowA', 'mapSnowB', 'mapIce', 'mapFir', 'mapIceRock', 'mapCrystal', 'mapGate']) expect(n in M, n).toBe(true);
+    for (const n of ['mapSnowA', 'mapSnowB', 'mapIce']) expect(FULL_TILES.includes(n), n).toBe(true);
+    expect(M.mapGate.flat().includes('A')).toBe(true); // der Pfeil
+  });
+
+  it('Kachelwahl: Welt 1 Wiese, Welt 2 Schnee; unbekannte Zeichen und Welten werfen', () => {
+    expect([mapTileFor(1, '.'), mapTileFor(1, '~'), mapTileFor(1, 'T'), mapTileFor(1, '^'), mapTileFor(1, 'f')]).toEqual(['mapGrassA', 'mapWater', 'mapTree', 'mapHill', 'mapFlower']);
+    expect([mapTileFor(2, '.'), mapTileFor(2, '~'), mapTileFor(2, 'T'), mapTileFor(2, '^'), mapTileFor(2, '*')]).toEqual(['mapSnowA', 'mapIce', 'mapFir', 'mapIceRock', 'mapCrystal']);
+    expect(() => mapTileFor(2, 'f')).toThrow();
+    expect(() => mapTileFor(3, '.')).toThrow();
+    expect([mapGround(1, false), mapGround(1, true), mapGround(2, false), mapGround(2, true)]).toEqual(['mapGrassA', 'mapGrassB', 'mapSnowA', 'mapSnowB']);
+    expect(() => mapGround(3, false)).toThrow();
+  });
+
+  it('jede Zeichenart jeder Karte hat eine Kachel', () => {
+    for (const m of WORLD_MAPS) {
+      for (const ch of new Set(m.tiles.join(''))) expect(() => mapTileFor(m.world, ch), `Welt ${m.world} "${ch}"`).not.toThrow();
+    }
   });
 });

@@ -101,4 +101,17 @@ describe('Karte 2', () => {
     expect(worldCleared(WORLD2, openedBetween(WORLD2, base, normalF))).toBe(true);
     expect(worldCleared(WORLD2, openedBetween(WORLD2, normal('2-1'), normal('2-1', '2-2')))).toBe(false);
   });
+
+  it('jeder Pass führt auf einen vorhandenen Punkt der Zielkarte', () => {
+    let gates = 0;
+    for (const m of WORLD_MAPS) {
+      for (const n of m.nodes.filter((x) => x.kind === 'gate')) {
+        gates++;
+        const t = gateTarget(m, n.id);
+        expect(t, n.id).not.toBeNull();
+        expect(t!.map.nodes.some((x) => x.id === t!.node), n.id).toBe(true);
+      }
+    }
+    expect(gates).toBeGreaterThanOrEqual(2);
+  });
 });

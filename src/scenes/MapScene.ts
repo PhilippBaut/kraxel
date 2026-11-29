@@ -10,16 +10,18 @@ import { newRun } from '../core/run.ts';
 import { loadSave, safeStorage, withLastNode, writeSave, type SaveData } from '../core/save.ts';
 import { enterable, nodeAtPoint, nodeEdelweiss, nodeById, nodeOpen, pathOpen, pickDirection, route, withoutOpened, worldCleared, type MapNode, type MapPath } from '../core/worldmap.ts';
 import { GLYPH_H } from '../gfx/font.ts';
+import { FULL_TILES, mapGround, mapTileFor } from '../gfx/map-tiles.ts';
 import { OutlinedText } from '../gfx/pixel-text.ts';
 import { crampName, helmName, type SpriteName } from '../gfx/sprites.ts';
 import type { Controls } from '../input/controls.ts';
 import { zoneAt } from '../input/touch.ts';
 import { LEVELS } from '../levels/index.ts';
+import { gateTarget, mapForNode } from '../maps/index.ts';
 import { WORLD1 } from '../maps/world1.ts';
 import { TEXT, worldClearText } from '../ui-text.ts';
+import type { WorldMap } from '../core/worldmap.ts';
 import type { Layout } from '../view/layout.ts';
 
-const MAP_W = WORLD1.width * TILE, MAP_H = WORLD1.height * TILE;
 /** Gehgeschwindigkeit in Kacheln pro Sekunde. */
 const WALK_SPEED = 5;
 /** Ein neu aufgegangener Weg zeichnet sich in dieser Zeit (s) ein. */
@@ -31,8 +33,9 @@ const TAP_RADIUS_MIN = 24;
 const WALK_FRAME_TIME = 0.12;
 /** Kraxel steht mit den Füßen etwas unter der Punktmitte. */
 const FIGURE_DY = 5;
-const GRASS = '#5fd35a';
-/** So lange steht das Band „GRASWELT GESCHAFFT!“ nach dem ersten Sieg über die Festung (s); danach zeichnen sich die neuen Wege ein. */
+/** Hintergrundfarbe hinter dem Seitenstreifen je Welt (Wiese, Schnee). */
+const SIDE_COLOR: Readonly<Record<number, string>> = { 1: '#5fd35a', 2: '#e6ecf5' };
+/** So lange steht das Band „… WELT GESCHAFFT!“ nach dem ersten Sieg über die Festung (s); danach zeichnen sich die neuen Wege ein. */
 const BAND_SECONDS = 3;
 /** Das Band klappt in dieser Zeit (s) von der Mittellinie auf und am Ende wieder zu. */
 const BAND_FOLD = 0.2;
@@ -59,16 +62,19 @@ interface Reveal { path: MapPath; progress: number }
 const nodeCenter = (n: { cx: number; cy: number }): [number, number] => [n.cx * TILE + TILE / 2, n.cy * TILE + TILE / 2];
 
 export class MapScene extends Phaser.Scene {
-  private readonly map = WORLD1;
+  /** Die Karte, die gerade gezeigt wird; `create` wählt sie je Start neu (Pass, Level-Rückkehr, Titel-Weiter). */
+  private map: WorldMap = WORLD1;
+  private mapW = WORLD1.width * TILE;
+  private mapH = WORLD1.height * TILE;
   private controls!: Controls;
   private layout!: Layout;
   private save!: SaveData;
   /** Stand, nach dem gezeichnet wird: während der Einzeichen-Animation der Stand davor. */
   private shown!: SaveData;
-  private at = WORLD1.start;
+  private at: string = WORLD1.start;
   private walk: Walk | null = null;
   private reveals: Reveal[] = [];
-  /** Band „GRASWELT GESCHAFFT!“ samt Restzeit; solange es steht, ruht die Karte (auch die Einzeichen-Animation). */
+  /** Band „… WELT GESCHAFFT!“ samt Restzeit; solange es steht, ruht die Karte (auch die Einzeichen-Animation). */
   private band: { bg: Phaser.GameObjects.Graphics; text: OutlinedText; left: number } | null = null;
   private pending: { arriveAt?: string; opened?: MapPath[] } = {};
   private leaving = false;
@@ -103,6 +109,11 @@ export class MapScene extends Phaser.Scene {
     this.game.events.emit('ui-mode', 'map');
 
     this.save = loadSave(safeStorage());
+    // Karte nach dem Zielpunkt wählen; ein unbekannter Punkt fällt auf Karte 1 und ihren Start zurück.
+    const wanted = this.pending.arriveAt ?? this.save.lastNode;
+    this.map = (wanted !== null && wanted !== undefined ? mapForNode(wanted) : undefined) ?? WORLD1;
+    this.mapW = this.map.width * TILE;
+    this.mapH = this.map.height * TILE;
     const opened = (this.pending.opened ?? []).filter((p) => pathOpen(this.map, p, this.save));
     this.shown = opened.length > 0 ? withoutOpened(this.map, this.save, opened) : this.save;
     this.reveals = opened.map((path) => ({ path, progress: 0 }));
@@ -111,12 +122,11 @@ export class MapScene extends Phaser.Scene {
     this.pausing = false;
     this.faceLeft = false;
 
-    const wanted = this.pending.arriveAt ?? this.save.lastNode;
     const known = wanted !== null && wanted !== undefined && this.map.nodes.some((n) => n.id === wanted);
     this.at = known && nodeOpen(this.map, wanted, this.save) ? wanted : this.map.start;
 
-    this.cameras.main.setBackgroundColor(GRASS);
-    this.side = this.add.tileSprite(0, 0, 4, 4, 'mapGrassA').setOrigin(0);
+    this.cameras.main.setBackgroundColor(SIDE_COLOR[this.map.world] ?? SIDE_COLOR[1]);
+    this.side = this.add.tileSprite(0, 0, 4, 4, mapGround(this.map.world, false)).setOrigin(0);
     this.root = this.add.container(0, 0);
     this.buildMap();
     this.figure = this.add.image(0, 0, 'kraxel').setOrigin(0.5, 1);
@@ -158,12 +168,12 @@ export class MapScene extends Phaser.Scene {
       for (let x = 0; x < m.width; x++) {
         const ch = row[x];
         const onPath = pathCells.has(`${x},${y}`);
-        if (ch === '~' && !onPath) { add(x, y, 'mapWater'); continue; }
-        add(x, y, (x * 7 + y * 3) % 5 === 0 ? 'mapGrassB' : 'mapGrassA');
-        if (onPath) continue;
-        if (ch === 'T') add(x, y, 'mapTree');
-        else if (ch === '^') add(x, y, 'mapHill');
-        else if (ch === 'f') add(x, y, 'mapFlower');
+        const tile = mapTileFor(m.world, ch);
+        const full = FULL_TILES.includes(tile);
+        if (full && ch !== '.' && !onPath) { add(x, y, tile); continue; } // See und Eis ersetzen den Boden
+        add(x, y, mapGround(m.world, (x * 7 + y * 3) % 5 === 0));
+        if (onPath || ch === '.') continue;
+        add(x, y, tile);
       }
     });
     for (const p of m.paths) {
@@ -201,13 +211,14 @@ export class MapScene extends Phaser.Scene {
     const done = this.shown.levels[n.levelId ?? '']?.completed === true;
     if (n.kind === 'hut') img.setTexture('mapHut');
     else if (n.kind === 'teaser') img.setTexture('mapSign');
+    else if (n.kind === 'gate') img.setTexture('mapGate');
     else if (n.kind === 'fortress') img.setTexture('mapFortress');
     else img.setTexture(!open ? 'mapNodeLocked' : done ? 'mapNodeDone' : 'mapNodeOpen');
     if (n.kind === 'fortress') {
       if (open) img.clearTint(); else img.setTint(0x8a8aa0);
       mark?.setVisible(open && done);
     }
-    if (n.kind === 'teaser') { if (open) img.clearTint(); else img.setTint(0x8a8aa0); }
+    if (n.kind === 'teaser' || n.kind === 'gate') { if (open) img.clearTint(); else img.setTint(0x8a8aa0); }
   }
 
   /** Band quer über die Karte; die Fanfare `goal` steht für die eigene Melodie, die mit der Musik kommt. */
@@ -383,7 +394,17 @@ export class MapScene extends Phaser.Scene {
 
   private tryEnter(): void {
     const n = this.node(this.at);
-    if (n.levelId !== null && enterable(this.map, n.id, this.save)) this.enterLevel(n.levelId);
+    if (!enterable(this.map, n.id, this.save)) return;
+    if (n.kind === 'gate') this.enterGate(n.id);
+    else if (n.levelId !== null) this.enterLevel(n.levelId);
+  }
+
+  /** Pass betreten: dieselbe Szene startet neu mit der Karte auf der anderen Seite, Kraxel am Gegen-Pass. */
+  private enterGate(id: string): void {
+    const target = gateTarget(this.map, id);
+    if (!target || this.leaving) return;
+    this.leaving = true;
+    this.scene.start('map', { arriveAt: target.node });
   }
 
   /** Level betreten; PlayScene bringt Kraxel danach über `arriveAt` zurück auf diesen Punkt. */
@@ -426,15 +447,15 @@ export class MapScene extends Phaser.Scene {
     const v = l.view;
     this.cameras.main.setViewport(v.x, v.y, v.w, v.h);
     this.origin = l.orientation === 'portrait'
-      ? { x: Math.floor((v.w - MAP_W) / 2), y: 0 }
-      : { x: Math.floor((v.w - MAP_W) / 2), y: l.hud.y + l.hud.h };
+      ? { x: Math.floor((v.w - this.mapW) / 2), y: 0 }
+      : { x: Math.floor((v.w - this.mapW) / 2), y: l.hud.y + l.hud.h };
     this.root.setPosition(this.origin.x, this.origin.y);
     this.side.setPosition(0, 0).setSize(v.w, v.h);
     this.side.tilePositionX = -this.origin.x;
     this.side.tilePositionY = -this.origin.y;
     if (this.band) {
       // Mitten über der Karte, so breit wie das Spielbild; die Grafik liegt um ihre Mittellinie, damit sie dort auf- und zuklappt.
-      const cy = this.origin.y + Math.floor(MAP_H / 2), t = this.band.text;
+      const cy = this.origin.y + Math.floor(this.mapH / 2), t = this.band.text;
       this.band.bg.clear().fillStyle(BAND_COLOR, BAND_ALPHA).fillRect(0, -BAND_H / 2, v.w, BAND_H).setPosition(0, cy);
       t.setPosition(Math.floor((v.w - t.width * BAND_SCALE) / 2), cy - Math.floor((GLYPH_H * BAND_SCALE) / 2));
     }
