@@ -20,7 +20,7 @@ import { OutlinedText, PixelText } from '../gfx/pixel-text.ts';
 import { groundTileIndex } from '../gfx/tiles.ts';
 import type { Controls } from '../input/controls.ts';
 import { LEVELS, START_LEVEL } from '../levels/index.ts';
-import { WORLD1 } from '../maps/world1.ts';
+import { mapForLevel } from '../maps/index.ts';
 import { WorldView } from '../render/world-view.ts';
 import { worldLook, worldTextureKeys } from '../gfx/world-keys.ts';
 import { TEXT } from '../ui-text.ts';
@@ -200,11 +200,12 @@ export class PlayScene extends Phaser.Scene {
 
   /** Karte öffnen; Wege, die seit dem Betreten dieses Levels aufgegangen sind, zeichnen sich dort ein (auch nach NOCHMAL). */
   private openMap(): void {
-    const opened = this.entrySave ? openedBetween(WORLD1, this.entrySave, loadSave(safeStorage())) : [];
+    const map = mapForLevel(this.levelId);
+    const opened = this.entrySave && map ? openedBetween(map, this.entrySave, loadSave(safeStorage())) : [];
     for (const key of ['pause', 'result']) {
       if (this.scene.isActive(key) || this.scene.isPaused(key)) this.scene.stop(key);
     }
-    this.scene.start('map', { arriveAt: nodeForLevel(WORLD1, this.levelId)?.id, opened });
+    this.scene.start('map', { arriveAt: map ? nodeForLevel(map, this.levelId)?.id : undefined, opened });
   }
 
   private readonly onVisibility = (): void => {

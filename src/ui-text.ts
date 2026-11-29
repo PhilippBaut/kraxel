@@ -24,7 +24,14 @@ export const TEXT = {
   TO_MAP: 'ZUR KARTE',
   TO_TITLE: 'TITEL',
   COMING_SOON: 'FORTSETZUNG FOLGT',
-  /** Band auf der Karte nach dem ersten Sieg über die Festung von Welt 1. */
-  WORLD_CLEAR: 'GRASWELT GESCHAFFT!',
   NO_TIME: '-:--',
 } as const;
+
+const WORLD_CLEAR: Readonly<Record<number, string>> = { 1: 'GRASWELT GESCHAFFT!', 2: 'EISWELT GESCHAFFT!' };
+
+/** Band auf der Karte nach dem ersten Sieg über die Festung einer Welt. */
+export function worldClearText(world: number): string {
+  const t = WORLD_CLEAR[world];
+  if (t === undefined) throw new Error(`Kein Band-Text für Welt ${world}`);
+  return t;
+}

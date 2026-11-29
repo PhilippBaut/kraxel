@@ -2,9 +2,10 @@
 import { TILE } from '../config.ts';
 import type { ExitKind, LevelRecord, SaveData } from './save.ts';
 
-export type NodeKind = 'hut' | 'level' | 'fortress' | 'teaser';
+export type NodeKind = 'hut' | 'level' | 'fortress' | 'teaser' | 'gate';
 export type Dir = 'left' | 'right' | 'up' | 'down';
-export interface MapNode { id: string; kind: NodeKind; cx: number; cy: number; levelId: string | null; name: string }
+/** `gate`: nur bei Art `gate`, das Ziel auf der anderen Karte (Welt und Punkt). */
+export interface MapNode { id: string; kind: NodeKind; cx: number; cy: number; levelId: string | null; name: string; gate?: { world: number; node: string } }
 /** `cells`: von `from` bis `to` einschließlich, jeder Schritt ein 4er-Nachbar. */
 export interface MapPath { from: string; to: string; via: ExitKind | 'always'; cells: ReadonlyArray<readonly [number, number]> }
 export interface WorldMap { world: number; width: number; height: number; tiles: readonly string[]; nodes: readonly MapNode[]; paths: readonly MapPath[]; start: string }
@@ -35,6 +36,8 @@ export function validateMap(m: WorldMap, levelIds: readonly string[]): string[] 
     const needsLevel = n.kind === 'level' || n.kind === 'fortress';
     if (needsLevel && (n.levelId === null || !levelIds.includes(n.levelId))) errs.push(`Punkt ${n.id}: unbekanntes Level ${String(n.levelId)}`);
     if (!needsLevel && n.levelId !== null) errs.push(`Punkt ${n.id}: Art ${n.kind} darf kein Level haben`);
+    if (n.kind === 'gate' && (!n.gate || !Number.isInteger(n.gate.world) || n.gate.node === '')) errs.push(`Punkt ${n.id}: Pass ohne Ziel`);
+    if (n.kind !== 'gate' && n.gate !== undefined) errs.push(`Punkt ${n.id}: Art ${n.kind} darf kein Pass-Ziel haben`);
   }
   for (const id of levelIds) if (!m.nodes.some((n) => n.levelId === id)) errs.push(`Level ${id} hat keinen Punkt`);
   if (!ids.has(m.start)) errs.push(`Startpunkt ${m.start} fehlt`);
@@ -168,10 +171,10 @@ export function worldCleared(m: WorldMap, opened: readonly MapPath[]): boolean {
   return opened.some((p) => p.via === 'normal' && nodeById(m, p.from)?.kind === 'fortress');
 }
 
-/** Betretbar: offen und Art Level oder Festung. */
+/** Betretbar: offen und Art Level, Festung oder Pass. */
 export function enterable(m: WorldMap, id: string, save: SaveData): boolean {
   const n = nodeById(m, id);
-  return n !== undefined && (n.kind === 'level' || n.kind === 'fortress') && nodeOpen(m, id, save);
+  return n !== undefined && (n.kind === 'level' || n.kind === 'fortress' || n.kind === 'gate') && nodeOpen(m, id, save);
 }
 
 /** Stand ohne die Ausgänge, die diese Wege geöffnet haben (Darstellung vor bzw. während der Einzeichen-Animation). */

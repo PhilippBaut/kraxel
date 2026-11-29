@@ -24,9 +24,12 @@ function readRevs(v: unknown): Record<string, number> {
   return out;
 }
 
-/** Einmalig und wiederholbar: Platzhalter-1-F verwerfen. Zeigt `lastNode` auf den nun gesperrten Teaser, geht es zurück zur Festung (die Karte fällt bei jedem anderen ungültigen Punkt selbst auf den Start zurück). */
+/**
+ * Einmalig und wiederholbar: Platzhalter-1-F verwerfen. Zeigt `lastNode` auf den nun gesperrten Teaser, geht es zurück zur Festung (die Karte fällt bei jedem anderen ungültigen Punkt selbst auf den Start zurück).
+ * Mit echtem 1-F-Eintrag heißt der Teaser inzwischen Pass `pass-1`.
+ */
 function migrate(d: SaveData): SaveData {
-  if (d.levelRevs['1-F'] === FORTRESS_REV) return d;
+  if (d.levelRevs['1-F'] === FORTRESS_REV) return d.lastNode === 'teaser' ? { ...d, lastNode: 'pass-1' } : d;
   const levels = { ...d.levels };
   delete levels['1-F'];
   return { ...d, levels, lastNode: d.lastNode === 'teaser' ? '1-F' : d.lastNode, levelRevs: { ...d.levelRevs, '1-F': FORTRESS_REV } };

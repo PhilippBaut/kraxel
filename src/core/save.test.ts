@@ -164,7 +164,11 @@ describe('Speicherstand: Fassung von 1-F (levelRevs)', () => {
   it('ein Stand mit levelRevs 1-F = 1 behält seinen echten 1-F-Eintrag', () => {
     const d = laden({ ...alterStand(), levelRevs: { '1-F': 1 }, lastNode: 'teaser' });
     expect(d.levels['1-F']).toEqual(rec(10, true));
-    expect(d.lastNode).toBe('teaser');
+    expect(d.lastNode).toBe('pass-1');
+  });
+  it('lastNode teaser mit echtem 1-F-Eintrag wird zum Pass pass-1, andere Punkte bleiben', () => {
+    expect(laden({ ...alterStand(), levelRevs: { '1-F': 1 }, lastNode: 'teaser' }).lastNode).toBe('pass-1');
+    expect(laden({ ...alterStand(), levelRevs: { '1-F': 1 }, lastNode: '1-2' }).lastNode).toBe('1-2');
   });
   it('die Übernahme von v1 endet mit levelRevs', () => {
     const t = mem();

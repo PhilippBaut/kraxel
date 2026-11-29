@@ -16,7 +16,7 @@ import type { Controls } from '../input/controls.ts';
 import { zoneAt } from '../input/touch.ts';
 import { LEVELS } from '../levels/index.ts';
 import { WORLD1 } from '../maps/world1.ts';
-import { TEXT } from '../ui-text.ts';
+import { TEXT, worldClearText } from '../ui-text.ts';
 import type { Layout } from '../view/layout.ts';
 
 const MAP_W = WORLD1.width * TILE, MAP_H = WORLD1.height * TILE;
@@ -213,7 +213,7 @@ export class MapScene extends Phaser.Scene {
   /** Band quer über die Karte; die Fanfare `goal` steht für die eigene Melodie, die mit der Musik kommt. */
   private createBand(): { bg: Phaser.GameObjects.Graphics; text: OutlinedText; left: number } {
     const bg = this.add.graphics().setDepth(10).setScale(1, 0);
-    const text = new OutlinedText(this, 0, 0, TEXT.WORLD_CLEAR, 'ring').setFaceTint(GOLD).setScale(BAND_SCALE).setDepth(11).setVisible(false);
+    const text = new OutlinedText(this, 0, 0, worldClearText(this.map.world), 'ring').setFaceTint(GOLD).setScale(BAND_SCALE).setDepth(11).setVisible(false);
     (this.registry.get('sfx') as Sfx | undefined)?.play('goal');
     return { bg, text, left: BAND_SECONDS };
   }

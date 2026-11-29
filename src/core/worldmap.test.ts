@@ -114,7 +114,7 @@ describe('Weltkarte', () => {
     const before = done('1-1', '1-2', '1-3', '1-4');
     const after = done('1-1', '1-2', '1-3', '1-4', '1-F');
     const opened = openedBetween(WORLD1, before, after);
-    expect(opened.map((p) => `${p.from}→${p.to}`)).toEqual(['1-F→teaser']);
+    expect(opened.map((p) => `${p.from}→${p.to}`)).toEqual(['1-F→pass-1']);
     expect(worldCleared(WORLD1, opened)).toBe(true);
     // Zum zweiten Mal geschafft: nichts geht neu auf, kein Band.
     expect(worldCleared(WORLD1, openedBetween(WORLD1, after, after))).toBe(false);
@@ -124,9 +124,16 @@ describe('Weltkarte', () => {
     expect(worldCleared(WORLD1, [])).toBe(false);
   });
 
-  it('teaser ist nie betretbar, Hütte auch nicht', () => {
+  it('Validator meldet einen Pass ohne Ziel und ein Ziel an einem Punkt, der kein Pass ist', () => {
+    const noGate: WorldMap = { ...WORLD1, nodes: WORLD1.nodes.map((n) => (n.id === 'pass-1' ? { id: n.id, kind: n.kind, cx: n.cx, cy: n.cy, levelId: n.levelId, name: n.name } : n)) };
+    expect(validateMap(noGate, IDS).some((e) => e.includes('pass-1'))).toBe(true);
+    const stray: WorldMap = { ...WORLD1, nodes: WORLD1.nodes.map((n) => (n.id === 'hut' ? { ...n, gate: { world: 2, node: 'pass-2' } } : n)) };
+    expect(validateMap(stray, IDS).some((e) => e.includes('hut'))).toBe(true);
+  });
+
+  it('Platzhalter ist nie betretbar, Hütte auch nicht, der Pass erst nach 1-F', () => {
     const all = done('1-1', '1-2', '1-3', '1-4', '1-F');
-    expect(enterable(WORLD1, 'teaser', all)).toBe(false);
+    expect(enterable(WORLD1, 'pass-1', all)).toBe(true);
     expect(enterable(WORLD1, 'hut', all)).toBe(false);
     expect(enterable(WORLD1, '1-1', defaultSave())).toBe(true);
     expect(enterable(WORLD1, '1-2', defaultSave())).toBe(false);
@@ -168,7 +175,7 @@ describe('Kartenpunkt: Edelweiß in der Info', () => {
     expect(nodeEdelweiss(node('1-1'), st.levels['1-1'], hat)).toEqual([true, false, true]);
     expect(nodeEdelweiss(node('1-4'), undefined, hat)).toEqual([false, false, false]);
     expect(nodeEdelweiss(node('hut'), undefined, hat)).toBeNull();
-    expect(nodeEdelweiss(node('teaser'), undefined, hat)).toBeNull();
+    expect(nodeEdelweiss(node('pass-1'), undefined, hat)).toBeNull();
     expect(nodeEdelweiss(node('1-F'), st.levels['1-F'], hat)).toBeNull();
   });
 });
