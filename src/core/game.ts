@@ -316,7 +316,9 @@ export function stepGame(s: GameState, input: InputFrame, t: Tuning, view: ViewW
   const head = primaryCell(s.player.body, r.headCells);
   if (head) events.push(...hitCell(s, head[0], head[1], 'below'));
   events.push(...hitPoundCells(s, r.poundCells));
-  events.push(...stepThinIce(s, dt));
+  let landed = false;
+  for (const e of r.events) if (e.type === 'land') landed = true;
+  events.push(...stepThinIce(s, dt, landed));
   stepBlocks(s, dt);
   events.push(...stepEnzian(s, t, dt));
   stepPickups(s.pickups, s.grid, dt, s.platforms);

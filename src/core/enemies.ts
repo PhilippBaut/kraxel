@@ -16,7 +16,7 @@ export type EnemyMode = 'walk' | 'windup' | 'slide';
 export interface EnemyState {
   kind: EnemyKind; body: Body; dir: -1 | 1; active: boolean; alive: boolean; defeatTimer: number;
   mode: EnemyMode;
-  /** Restzeit im Modus `windup` oder `slide` (Sekunden). */
+  /** Restzeit im Modus `windup` oder `slide`, im Modus `walk` die Aufstehpause nach dem Rutschen (Sekunden). */
   modeTimer: number;
 }
 
@@ -33,6 +33,8 @@ export const PENGUIN_RANGE_Y = TILE;
 export const PENGUIN_WINDUP = 0.3;
 export const PENGUIN_SLIDE_SPEED = 150;
 export const PENGUIN_SLIDE_TIME = 2.0;
+/** Nach dem Rutschen watschelt er so lange (s), bevor er wieder ansetzen kann. */
+export const PENGUIN_RECOVER = 0.6;
 
 const GRAVITY = 700;
 const MAX_FALL = 270;
@@ -70,11 +72,12 @@ function playerInRange(b: Body, player: Body): boolean {
     && Math.abs(player.y + player.h / 2 - (b.y + b.h / 2)) <= PENGUIN_RANGE_Y;
 }
 
-/** Zustandswechsel des Pinguins: Watscheln, Ansetzen (steht still), Rutschen. */
-function stepPenguinMode(e: EnemyState, grid: TileGrid, dt: number, platforms: readonly PlatformState[], player: Body, events: GameEvent[]): void {
+/** Zustandswechsel des Pinguins: Watscheln, Ansetzen (steht still), Rutschen. Liefert true, wenn er in diesem Schritt zu rutschen beginnt. */
+function stepPenguinMode(e: EnemyState, grid: TileGrid, dt: number, platforms: readonly PlatformState[], player: Body): boolean {
   const b = e.body;
   if (e.mode === 'walk') {
-    if (isOnGround(b, grid, platforms) && playerInRange(b, player)) {
+    if (e.modeTimer > 0) e.modeTimer -= dt; // Aufstehpause nach dem Rutschen (Restzeit im Modus `walk`)
+    else if (isOnGround(b, grid, platforms) && playerInRange(b, player)) {
       e.mode = 'windup';
       e.modeTimer = PENGUIN_WINDUP;
       const dx = player.x + player.w / 2 - (b.x + b.w / 2);
@@ -85,20 +88,26 @@ function stepPenguinMode(e: EnemyState, grid: TileGrid, dt: number, platforms: r
     if (e.modeTimer <= 1e-9) {
       e.mode = 'slide';
       e.modeTimer = PENGUIN_SLIDE_TIME;
-      events.push({ type: 'penguinSlide', x: b.x + b.w / 2, y: b.y + b.h / 2 });
+      return true;
     }
   } else {
     e.modeTimer -= dt;
-    if (e.modeTimer <= 1e-9) e.mode = 'walk';
+    if (e.modeTimer <= 1e-9) {
+      e.mode = 'walk';
+      e.modeTimer = PENGUIN_RECOVER;
+    }
   }
+  return false;
 }
 
-/** Ein rutschender Pinguin besiegt jeden wachen, lebenden Käfer und jede Schnecke, die er berührt. */
-function slideHits(list: EnemyState[], p: EnemyState, events: GameEvent[]): void {
+/** Ein rutschender Pinguin besiegt jeden wachen, lebenden Käfer und jede Schnecke, die er berührt. Hängt die Ereignisse an `events` an und liefert die Liste (die geteilte leere, solange nichts passiert). */
+function slideHits(list: EnemyState[], p: EnemyState, events: GameEvent[]): GameEvent[] {
   for (const o of list) {
     if (o === p || o.kind === 'penguin' || !o.alive || !o.active || !overlaps(p.body, o.body)) continue;
+    if (events === NO_EVENTS) events = [];
     defeat(o, events);
   }
+  return events;
 }
 
 /** Bewegt alle Gegner einen Schritt. `player` ist Kraxels Körper (der Pinguin richtet sich nach ihm). Liefert die Ereignisse (meist eine geteilte leere Liste: nicht verändern). */
@@ -116,9 +125,11 @@ export function stepEnemies(list: EnemyState[], grid: TileGrid, view: ViewWindow
     const b = e.body, spec = ENEMY_SPEC[e.kind];
     let speed = spec.speed, edges = spec.turnAtEdges;
     if (e.kind === 'penguin') {
-      if (events === NO_EVENTS) events = [];
-      stepPenguinMode(e, grid, dt, platforms, player, events);
-      if (e.mode === 'windup') speed = 0; // beim Ansetzen steht er still
+      if (stepPenguinMode(e, grid, dt, platforms, player)) {
+        if (events === NO_EVENTS) events = [];
+        events.push({ type: 'penguinSlide', x: b.x + b.w / 2, y: b.y + b.h / 2 });
+      }
+      if (e.mode === 'windup') { speed = 0; edges = false; } // beim Ansetzen steht er still, die Richtung zu Kraxel steht fest
       else if (e.mode === 'slide') { speed = PENGUIN_SLIDE_SPEED; edges = false; } // beim Rutschen dreht er nur an Wänden um
     }
     if (edges && isOnGround(b, grid, platforms) && !groundAhead(e, grid, platforms)) e.dir = e.dir > 0 ? -1 : 1;
@@ -129,8 +140,7 @@ export function stepEnemies(list: EnemyState[], grid: TileGrid, view: ViewWindow
     if (b.y > grid.height * TILE) e.alive = false; // unter das Level gefallen
     if (inWater(b, grid)) e.alive = false; // im Bach verschwindet er ohne Besiegt-Effekt (`defeatTimer` bleibt 0)
     if (e.alive && e.mode === 'slide') {
-      if (events === NO_EVENTS) events = [];
-      slideHits(list, e, events);
+      events = slideHits(list, e, events);
     }
   }
   return events;

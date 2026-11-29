@@ -5,14 +5,14 @@ import { TILE } from '../config.ts';
 import { BOSS_LIE, summitSpawn } from '../core/boss.ts';
 import type { EnemyState } from '../core/enemies.ts';
 import type { GameState } from '../core/game.ts';
+import { isWaterSurface } from '../core/grid.ts';
 import type { TileGrid } from '../core/grid.ts';
 import type { PickupState } from '../core/pickups.ts';
 import type { PlatformState } from '../core/platforms.ts';
 import { ROCK_WARN_TIME } from '../core/rockfall.ts';
-import { thinIceStage } from '../core/thin-ice.ts';
 import { platformSprite } from '../gfx/sprites.ts';
 import { THIN_ICE_TEXTURES } from '../gfx/tiles.ts';
-import { hazardTextureKeys } from '../gfx/world-keys.ts';
+import { worldLook, type WorldLook } from '../gfx/world-keys.ts';
 import { Cell } from '../core/types.ts';
 import type { GameEvent } from '../core/types.ts';
 import { playerFlipX, playerFrame } from './player-frame.ts';
@@ -36,9 +36,8 @@ const DEBRIS_START: readonly (readonly [number, number, number, number])[] = [
 /** Steinschlag-Warnung: alle DUST_EVERY s rieselt ein Staubkorn (DUST_LIFE s lang), der Brocken zittert, die Kamera rumpelt leicht. */
 const DUST_EVERY = 0.025, DUST_LIFE = 0.5, DUST_GRAVITY = 160;
 const DUST_COLORS = [0xe0d0b0, 0x8a7a62] as const;
-/** Eiszapfen rieseln Eisstaub, und ihr 16 px breites Bild sitzt 2 px links vom 12 px breiten Körper. */
+/** Dünnes Eis rieselt und splittert in Eisfarben. */
 const ICE_DUST_COLORS = [0xffffff, 0x8fd3f5] as const;
-const ICICLE_DX = -2;
 const RUMBLE_PX = 1;
 /** Dünnes Eis: leicht durchscheinend; ein Riss lässt 3 Eiskörner rieseln, der Bruch 12 und vier Splitter. */
 const THIN_ICE_ALPHA = 0.85, CRACK_GRAINS = 3, BREAK_GRAINS = 12;
@@ -103,9 +102,8 @@ export class WorldView {
   private waterTops: Image[] = [];
   private waterImages: Image[] = [];
   private waterFrame = 0;
-  /** Texturen für Wasser, Brocken und Splitter der Welt des Levels (Welt 2: Eiswasser, Eiszapfen, Eissplitter). */
-  private hazard = hazardTextureKeys(1);
-  private iceWorld = false;
+  /** Aussehen der Welt des Levels: Texturen für Wasser, Brocken und Splitter, Staubfarben, Versatz der Brocken. */
+  private look: WorldLook = worldLook(1);
   private pebbles: Image[] = [];
   /** Zähler für die Glitzerpunkte um Kraxel (Enzian) und Zeit des letzten. */
   private sparkCount = 0;
@@ -150,8 +148,7 @@ export class WorldView {
   /** Baut alle Sprites neu auf, z. B. nach einem Neustart mit neuem GameState. */
   rebuild(s: GameState): void {
     this.grid = s.grid;
-    this.hazard = hazardTextureKeys(s.level.world);
-    this.iceWorld = s.level.world === 2;
+    this.look = worldLook(s.level.world);
     for (const b of this.blocks.values()) b.img.destroy();
     this.blocks.clear();
     for (const img of this.thinIce.values()) img.destroy();
@@ -169,7 +166,7 @@ export class WorldView {
     for (const img of this.pebbles) img.destroy();
     this.pebbles = [];
     for (const img of this.rocks) img.destroy();
-    this.rocks = s.rocks.map((r) => this.scene.add.image(r.body.x + (this.iceWorld ? ICICLE_DX : 0), r.body.y, this.hazard.rock).setOrigin(0).setDepth(DEPTH.enemy));
+    this.rocks = s.rocks.map((r) => this.scene.add.image(r.body.x + this.look.rockDx, r.body.y, this.look.hazard.rock).setOrigin(0).setDepth(DEPTH.enemy));
     this.rockDustAt = s.rocks.map(() => -Infinity);
     this.dust = [];
     for (const p of this.pops) p.img.destroy();
@@ -245,9 +242,10 @@ export class WorldView {
           if (e.fromCrate) this.pop(e.x, e.y, now);
           else this.sparkles.push({ x: Math.round(e.x), y: Math.round(e.y), start: now });
           break;
-        case 'rockBreak': this.breakRock(e.cx, e.cy, now, this.hazard.debris); break;
-        case 'iceCrack': this.burstDust(e.cx * TILE + TILE / 2, e.cy * TILE + 4, CRACK_GRAINS, now, ICE_DUST_COLORS); break;
+        case 'rockBreak': this.breakRock(e.cx, e.cy, now, this.look.hazard.debris); break;
+        case 'iceCrack': this.crackThinIce(e.cx, e.cy, e.stage); this.burstDust(e.cx * TILE + TILE / 2, e.cy * TILE + 4, CRACK_GRAINS, now, ICE_DUST_COLORS); break;
         case 'iceBreak':
+          this.removeThinIce(e.cx, e.cy);
           this.breakRock(e.cx, e.cy, now, 'iceDebris');
           this.burstDust(e.cx * TILE + TILE / 2, e.cy * TILE + 4, BREAK_GRAINS, now, ICE_DUST_COLORS);
           break;
@@ -302,7 +300,6 @@ export class WorldView {
     this.syncEnemies(s.enemies, time);
     this.syncPebbles(s.pebbles);
     this.syncRocks(s, time, dt);
-    this.syncThinIce(s);
     this.syncBoss(s, time);
     this.syncPops(time);
     this.syncDebris(time, dt);
@@ -354,14 +351,14 @@ export class WorldView {
       img.setVisible(r.state !== 'gone');
       const b = r.body;
       const shake = r.state === 'warn' ? [-1, 0, 1, 0][Math.floor(time * 40) % 4]! : 0;
-      img.setPosition(Math.round(b.x) + shake + (this.iceWorld ? ICICLE_DX : 0), Math.round(b.y));
+      img.setPosition(Math.round(b.x) + shake + this.look.rockDx, Math.round(b.y));
       if (r.state !== 'warn' || time - this.rockDustAt[i]! < DUST_EVERY) return;
       this.rockDustAt[i] = time;
       // Deterministisch statt Zufall: Zähler mit Primzahl-Schritten verteilt die Körner über die Brockenbreite.
       const n = this.dustCount++;
       this.dust.push({
         x: Math.round(b.x) + ((n * 5) % b.w), y: Math.round(b.y + b.h), vx: (((n * 3) % 5) - 2) * 6, vy: 20 + ((n * 7) % 4) * 8,
-        start: time, color: (this.iceWorld ? ICE_DUST_COLORS : DUST_COLORS)[n % 2]!,
+        start: time, color: this.look.dust[n % 2]!,
       });
     });
   }
@@ -457,38 +454,42 @@ export class WorldView {
 
   private addThinIce(cx: number, cy: number): void {
     // Die Platte ist dünn: darunter in derselben Zelle sieht man das Eiswasser statt der Grubenschattierung.
-    if (this.grid.get(cx, cy + 1) === Cell.Water) this.waterImages.push(this.scene.add.image(cx * TILE, cy * TILE, this.hazard.water).setOrigin(0).setDepth(DEPTH.water));
+    // Der Wellenkamm gehört in diese Zelle (auch nach dem Bruch); das Wasser darunter ist dann Tiefe (`isWaterSurface`).
+    if (this.grid.get(cx, cy + 1) === Cell.Water) {
+      const water = this.scene.add.image(cx * TILE, cy * TILE, this.look.hazard.waterTop[this.waterFrame]!).setOrigin(0).setDepth(DEPTH.water);
+      this.waterImages.push(water);
+      this.waterTops.push(water);
+    }
     const img = this.scene.add.image(cx * TILE, cy * TILE, THIN_ICE_TEXTURES[0]).setOrigin(0).setDepth(DEPTH.block).setAlpha(THIN_ICE_ALPHA);
     this.thinIce.set(this.grid.index(cx, cy), img);
   }
 
-  /** Rissbild nach Stehzeit; gebrochene Zellen verschwinden (die Splitter kommen aus dem Ereignis). */
-  private syncThinIce(s: GameState): void {
-    for (const [key, img] of this.thinIce) {
-      if (this.grid.cells[key] !== Cell.ThinIce) {
-        img.destroy();
-        this.thinIce.delete(key);
-        continue;
-      }
-      const tex = THIN_ICE_TEXTURES[thinIceStage(s.thinIce.progress[key]!)];
-      if (img.texture.key !== tex) img.setTexture(tex);
-    }
+  /** Rissstufe aus dem Ereignis `iceCrack`. */
+  private crackThinIce(cx: number, cy: number, stage: number): void {
+    this.thinIce.get(this.grid.index(cx, cy))?.setTexture(THIN_ICE_TEXTURES[stage]!);
   }
 
-  /** Oberfläche, wenn darüber kein Wasser liegt, sonst Tiefe. */
+  /** Gebrochene Zelle: das Bild verschwindet (die Splitter kommen aus demselben Ereignis). */
+  private removeThinIce(cx: number, cy: number): void {
+    const key = this.grid.index(cx, cy);
+    this.thinIce.get(key)?.destroy();
+    this.thinIce.delete(key);
+  }
+
+  /** Oberfläche, wenn darüber weder Wasser noch dünnes Eis liegt, sonst Tiefe. */
   private addWater(cx: number, cy: number): void {
-    const top = this.grid.get(cx, cy - 1) !== Cell.Water;
-    const img = this.scene.add.image(cx * TILE, cy * TILE, top ? this.hazard.waterTop[0] : this.hazard.water).setOrigin(0).setDepth(DEPTH.water);
+    const top = isWaterSurface(this.grid, cx, cy);
+    const img = this.scene.add.image(cx * TILE, cy * TILE, top ? this.look.hazard.waterTop[this.waterFrame]! : this.look.hazard.water).setOrigin(0).setDepth(DEPTH.water);
     this.waterImages.push(img);
     if (top) this.waterTops.push(img);
   }
 
   /** Alle Oberflächen wechseln gemeinsam das Wellenbild (ohne Versatz, damit die Wellen an den Kachelrändern passen). */
   private syncWater(time: number): void {
-    const frame = Math.floor(time * WATER_FPS) % this.hazard.waterTop.length;
+    const frame = Math.floor(time * WATER_FPS) % this.look.hazard.waterTop.length;
     if (frame === this.waterFrame) return;
     this.waterFrame = frame;
-    for (const img of this.waterTops) img.setTexture(this.hazard.waterTop[frame]!);
+    for (const img of this.waterTops) img.setTexture(this.look.hazard.waterTop[frame]!);
   }
 
   private syncPlatforms(list: readonly PlatformState[]): void {
@@ -532,7 +533,7 @@ export class WorldView {
   private syncEnemies(list: EnemyState[], time: number): void {
     for (let i = 0; i < list.length; i++) {
       const e = list[i]!;
-      const img = (this.enemies[i] ??= this.scene.add.image(0, 0, e.kind).setOrigin(0.5, 1).setDepth(DEPTH.enemy));
+      const img = (this.enemies[i] ??= this.scene.add.image(0, 0, e.kind === 'penguin' ? 'penguin1' : e.kind).setOrigin(0.5, 1).setDepth(DEPTH.enemy));
       const shown = e.alive || e.defeatTimer > 0;
       img.setVisible(shown);
       if (!shown) continue;

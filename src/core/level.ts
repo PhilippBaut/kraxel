@@ -179,8 +179,26 @@ export function validateLevel(l: LevelData, o: { requireEdelweiss: boolean; requ
       problems.push(`${s.kind} bei ${s.cx},${s.cy} hat keinen festen Boden darunter.`);
     }
   }
+  problems.push(...thinIceProblems(l, g));
   l.platforms.forEach((p, i) => problems.push(...platformProblems(l, g, p, i + 1)));
   return problems;
+}
+
+/** Dünnes Eis ist gefrorenes Wasser: unter jedem D liegt W. Start und Steinmännchen stehen nicht darauf (es bräche unter dem Spawn). */
+function thinIceProblems(l: LevelData, g: TileGrid): string[] {
+  const out: string[] = [];
+  for (let cy = 0; cy < l.height; cy++) {
+    for (let cx = 0; cx < l.width; cx++) {
+      if (g.get(cx, cy) === Cell.ThinIce && g.get(cx, cy + 1) !== Cell.Water) {
+        out.push(`Dünnes Eis D bei ${cx},${cy} (Zeile ${cy + 1} der Karte) braucht Wasser W direkt darunter (Reihe ${cy + 1}).`);
+      }
+    }
+  }
+  if (l.startCount > 0 && g.get(l.start.cx, l.start.cy + 1) === Cell.ThinIce) out.push(`Der Start P bei ${l.start.cx},${l.start.cy} darf nicht auf dünnem Eis D stehen.`);
+  for (const s of l.spawns) {
+    if (s.kind === 'checkpoint' && g.get(s.cx, s.cy + 1) === Cell.ThinIce) out.push(`Das Steinmännchen S bei ${s.cx},${s.cy} darf nicht auf dünnem Eis D stehen.`);
+  }
+  return out;
 }
 
 /** `arena`: 16 breit, im Level, mit Platz für die Tür links davon. X: höchstens einmal, nur mit Arena, darin, mit freiem Körper und Boden. Kein Z, wenn ein X da ist. */

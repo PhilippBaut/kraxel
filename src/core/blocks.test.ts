@@ -49,6 +49,14 @@ describe('Kisten und Felsblöcke', () => {
     expect(hitCell(s, 4, 1, 'above')).toEqual([]);
   });
 
+  it('dünnes Eis von unten gibt bump, bricht aber nicht und bekommt keinen Fortschritt', () => {
+    const s = gameFrom(withCell('D'));
+    expect(hitCell(s, 4, 1, 'below')).toEqual([{ type: 'bump', cx: 4, cy: 1 }]);
+    expect(s.grid.get(4, 1)).toBe(Cell.ThinIce);
+    expect(s.thinIce.progress[s.grid.index(4, 1)]).toBe(0);
+    expect(hitCell(s, 4, 1, 'above')).toEqual([]);
+  });
+
   it('Boden und leere Kiste geben bump, von oben nichts', () => {
     const s = gameFrom(CRATE);
     expect(hitCell(s, 0, 5, 'below')).toEqual([{ type: 'bump', cx: 0, cy: 5 }]);

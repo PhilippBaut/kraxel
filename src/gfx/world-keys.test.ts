@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BAKED_WORLDS, hazardTextureKeys, worldTextureKeys } from './world-keys.ts';
+import { BAKED_WORLDS, hazardTextureKeys, WORLD_LOOK, worldLook, worldTextureKeys } from './world-keys.ts';
 import { LEVELS } from '../levels/index.ts';
 import { parseLevel } from '../core/level.ts';
 
@@ -38,7 +38,37 @@ describe('hazardTextureKeys', () => {
     expect(hazardTextureKeys(1)).toEqual({ waterTop: ['waterTop1', 'waterTop2'], water: 'water', rock: 'fallRock', debris: 'debris' });
     expect(hazardTextureKeys(2)).toEqual({ waterTop: ['iceWaterTop1', 'iceWaterTop2'], water: 'iceWater', rock: 'icicle', debris: 'iceDebris' });
   });
-  it('unbekannte Welt fällt auf Welt 1 zurück (wie Welt 1 der Standard ist)', () => {
-    expect(hazardTextureKeys(7).rock).toBe('fallRock');
+  it('eine Welt ohne gebackene Texturen ist ein Fehler', () => {
+    expect(() => hazardTextureKeys(3)).toThrow(/Unbekannte Welt 3/);
+  });
+});
+
+describe('WORLD_LOOK: ein Eintrag je gebackene Welt', () => {
+  it('hat genau die gebackenen Welten als Schlüssel', () => {
+    expect(Object.keys(WORLD_LOOK).map(Number)).toEqual([...BAKED_WORLDS]);
+  });
+  it('Welt 1 liefert genau die alten Werte: Fels, Rumpeln, Staub, kein Versatz, violette Grube', () => {
+    expect(worldLook(1)).toEqual({
+      hazard: { waterTop: ['waterTop1', 'waterTop2'], water: 'water', rock: 'fallRock', debris: 'debris' },
+      sounds: { rockWarn: 'rumble', rockBreak: 'rockBreak' },
+      dust: [0xe0d0b0, 0x8a7a62], rockDx: 0, pitShade: 0x120a1e,
+    });
+  });
+  it('Welt 2 liefert die Eis-Werte: Zapfen, Klirren, Eisstaub, 2 px Versatz, dunkles Eisblau in den Gruben', () => {
+    const l = worldLook(2);
+    expect(l.hazard.rock).toBe('icicle');
+    expect(l.sounds).toEqual({ rockWarn: 'icicleWarn', rockBreak: 'icicleBreak' });
+    expect(l.dust).toEqual([0xffffff, 0x8fd3f5]);
+    expect(l.rockDx).toBe(-2);
+    expect(l.pitShade).not.toBe(worldLook(1).pitShade);
+    const [r, g, b] = [(l.pitShade >> 16) & 255, (l.pitShade >> 8) & 255, l.pitShade & 255];
+    expect(b).toBeGreaterThan(r); // bläulich
+    expect(b).toBeGreaterThan(g);
+    expect(Math.max(r, g, b)).toBeLessThan(0x50); // dunkel
+  });
+  it('Welt 3 und andere ungebackene Welten sind ein Fehler', () => {
+    expect(() => worldLook(3)).toThrow(/Unbekannte Welt 3/);
+    expect(() => worldLook(0)).toThrow();
+    expect(() => worldLook(1.5)).toThrow();
   });
 });

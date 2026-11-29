@@ -1,6 +1,7 @@
 // Soundeffekte per Web Audio: kurze Chip-Töne, alles im Code erzeugt.
 // Nichts hier baut beim Import etwas aus dem DOM auf; der AudioContext entsteht erst in unlock().
 import type { GameEvent } from '../core/types.ts';
+import { worldLook } from '../gfx/world-keys.ts';
 
 export type SoundName = 'jump' | 'wallJump' | 'bump' | 'crate' | 'crystal' | 'item' | 'powerUp' | 'stomp' | 'pound' | 'rockBreak'
   | 'hurt' | 'death' | 'checkpoint' | 'edelweiss' | 'extraLife' | 'goal' | 'select' | 'shoot' | 'sparkle' | 'bounce' | 'rumble' | 'icicleWarn' | 'icicleBreak'
@@ -68,9 +69,6 @@ export const EVENT_SOUND: Readonly<Partial<Record<GameEvent['type'], SoundName>>
   penguinSlide: 'penguinSlide', arenaClose: 'doorSlam', bossDig: 'bossDig', bossPop: 'bossPop', bossHit: 'bossHit', bossDefeated: 'bossDefeated', bossThrow: 'bossThrow',
 };
 
-/** Abweichende Klänge in Welt 2 (Eiswelt). */
-const ICE_EVENT_SOUND: Readonly<Partial<Record<GameEvent['type'], SoundName>>> = { rockWarn: 'icicleWarn', rockBreak: 'icicleBreak' };
-
 /**
  * Klänge für die Events eines Schritts: jeder Klang höchstens einmal (kein Stapeln bei Doppel-Stomp),
  * bei einem Ziel entfällt extraLife (nur die Fanfare), beim Enzian entfällt powerUp (nur das Funkeln),
@@ -82,11 +80,12 @@ export function soundsForEvents(events: readonly GameEvent[], world = 1): SoundN
   const hasEnzian = events.some((e) => e.type === 'enzianStart');
   const hasDefeated = events.some((e) => e.type === 'bossDefeated');
   const out: SoundName[] = [];
+  const look = worldLook(world); // Brocken und Zapfen klingen je Welt anders
   for (const e of events) {
     if (hasDefeated && e.type === 'bossHit') continue;
     if (hasGoal && e.type === 'extraLife') continue;
     if (hasEnzian && e.type === 'powerUp') continue;
-    const n = (world === 2 ? ICE_EVENT_SOUND[e.type] : undefined) ?? EVENT_SOUND[e.type];
+    const n = e.type === 'rockWarn' ? look.sounds.rockWarn : e.type === 'rockBreak' ? look.sounds.rockBreak : EVENT_SOUND[e.type];
     if (n !== undefined && !out.includes(n)) out.push(n);
   }
   return out;

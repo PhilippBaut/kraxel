@@ -10,6 +10,10 @@ import type { GameEvent } from './types.ts';
 export const THIN_ICE_TIME = 0.5;
 /** Die Risse haben 3 Stufen; sie beginnen bei 1/4, 2/4 und 3/4 der Zeit, der Bruch kommt bei 4/4. */
 export const THIN_ICE_STAGES = 4;
+/** Jede Landung auf dünnem Eis kostet eine Rissstufe (1/4 der Zeit): Hüpfen auf der Stelle spart also keine Stehzeit. */
+export const THIN_ICE_LANDING_LOAD = THIN_ICE_TIME / THIN_ICE_STAGES;
+/** Geteilte leere Ergebnisliste: nicht verändern. */
+const NO_EVENTS: GameEvent[] = [];
 /** Rundungsspielraum, damit 30 Schritte à 1/60 s sicher 0,5 s ergeben (Float32 und Summenfehler). */
 const EPS = 1e-6;
 
@@ -39,7 +43,7 @@ export function thinIceStage(progress: number): 0 | 1 | 2 | 3 {
 
 /** Die Zelle bricht auf einmal, z. B. beim Stampfen. Zerfällt nur, wenn dort noch dünnes Eis ist. */
 export function breakThinIce(s: GameState, cx: number, cy: number): GameEvent[] {
-  if (s.grid.get(cx, cy) !== Cell.ThinIce) return [];
+  if (s.grid.get(cx, cy) !== Cell.ThinIce) return NO_EVENTS;
   s.grid.set(cx, cy, Cell.Empty);
   s.thinIce.progress[s.grid.index(cx, cy)] = 0;
   return [{ type: 'iceBreak', cx, cy }];
@@ -49,26 +53,30 @@ export function breakThinIce(s: GameState, cx: number, cy: number): GameEvent[] 
  * Ein Schritt: Nur Zellen, auf denen Kraxel wirklich steht, sammeln Stehzeit. Er muss dafür am Boden sein (`grounded`),
  * und die Zelle muss in der Spanne unter seinen Füßen liegen, derselben, die auch `isOnGround` prüft. Steht er über der
  * Naht zweier Zellen, sammeln beide. Wer abspringt, behält den Fortschritt; er wird nie zurückgesetzt.
- * Stöße von unten, Gegner und Kiesel zählen nicht, hier läuft nur Kraxels Stehen.
+ * Setzt Kraxel in diesem Schritt auf (`landed`), kostet das einmalig `THIN_ICE_LANDING_LOAD` statt der Stehzeit des Schritts.
+ * Stöße von unten, Gegner und Kiesel zählen nicht, hier läuft nur Kraxels Stehen und Landen.
+ * Liefert meist eine geteilte leere Liste: nicht verändern.
  */
-export function stepThinIce(s: GameState, dt: number): GameEvent[] {
+export function stepThinIce(s: GameState, dt: number, landed = false): GameEvent[] {
   const p = s.player, b = p.body;
-  if (!p.grounded || p.mode === 'dead' || p.mode === 'goal' || s.thinIce.cells.length === 0) return [];
+  if (!p.grounded || p.mode === 'dead' || p.mode === 'goal' || s.thinIce.cells.length === 0) return NO_EVENTS;
   const x0 = Math.floor(b.x / TILE), x1 = Math.ceil((b.x + b.w) / TILE) - 1;
   const y0 = Math.floor((b.y + b.h) / TILE), y1 = Math.ceil((b.y + b.h + 1) / TILE) - 1;
-  const events: GameEvent[] = [];
+  const add = landed ? THIN_ICE_LANDING_LOAD : dt;
+  let events = NO_EVENTS;
   for (let cy = y0; cy <= y1; cy++) {
     for (let cx = x0; cx <= x1; cx++) {
       if (s.grid.get(cx, cy) !== Cell.ThinIce) continue;
       const i = s.grid.index(cx, cy);
       const before = thinIceStage(s.thinIce.progress[i]!);
-      const now = s.thinIce.progress[i]! + dt;
+      const now = s.thinIce.progress[i]! + add;
       s.thinIce.progress[i] = now;
       if (now >= THIN_ICE_TIME - EPS) {
+        if (events === NO_EVENTS) events = [];
         events.push(...breakThinIce(s, cx, cy));
         continue;
       }
-      for (let st = before + 1; st <= thinIceStage(now); st++) events.push({ type: 'iceCrack', cx, cy, stage: st as 1 | 2 | 3 });
+      for (let st = before + 1; st <= thinIceStage(now); st++) (events === NO_EVENTS ? (events = []) : events).push({ type: 'iceCrack', cx, cy, stage: st as 1 | 2 | 3 });
     }
   }
   return events;

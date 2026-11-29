@@ -3,7 +3,7 @@ import { STEP, TILE } from '../config.ts';
 import { killPlayer, respawn, restartLevel, stepGame } from './game.ts';
 import type { GameState } from './game.ts';
 import { InputSampler } from './input-frame.ts';
-import { createThinIce, THIN_ICE_TIME } from './thin-ice.ts';
+import { createThinIce, THIN_ICE_LANDING_LOAD, THIN_ICE_TIME } from './thin-ice.ts';
 import { gameFrom, held, placePlayer, runGame } from './test-helpers.ts';
 import { DEFAULT_TUNING } from './tuning.ts';
 import { Cell } from './types.ts';
@@ -36,6 +36,11 @@ function level(): GameState {
   const s = gameFrom(ROWS);
   placePlayer(s, 4, 7);
   return s;
+}
+/** Wartet das erste Aufsetzen ab und nimmt dessen Landelast wieder weg: die Stehzeit-Tests messen nur das Stehen. */
+function settle(s: GameState, sampler: InputSampler): void {
+  for (let i = 0; i < 60 && !s.player.grounded; i++) step(s, sampler);
+  s.thinIce.progress.fill(0);
 }
 const progress = (s: GameState, cx: number, cy = 8) => s.thinIce.progress[s.grid.index(cx, cy)]!;
 
@@ -72,6 +77,7 @@ describe('Dünnes Eis: Rissstufen und Bruch', () => {
     const s = level();
     const sampler = new InputSampler();
     const at: Record<string, number> = {};
+    settle(s, sampler);
     for (let i = 1; i <= 45; i++) {
       for (const e of step(s, sampler)) {
         if (e.type === 'iceCrack') at[`stage${e.stage}`] = i;
@@ -98,6 +104,7 @@ describe('Dünnes Eis: Rissstufen und Bruch', () => {
   it('Abspringen nach 0,3 s und Landen: Bruch nach weiteren 0,2 s Stehen', () => {
     const s = level();
     const sampler = new InputSampler();
+    settle(s, sampler);
     for (let i = 0; i < 18; i++) step(s, sampler);
     expect(progress(s, 4)).toBeCloseTo(0.3, 3);
     step(s, sampler, { jump: true });
@@ -105,14 +112,16 @@ describe('Dünnes Eis: Rissstufen und Bruch', () => {
     while (!s.player.grounded && air < 200) { step(s, sampler); air++; }
     expect(air).toBeGreaterThan(5);
     expect(progress(s, 4)).toBeGreaterThan(0.3 - 1e-3); // bleibt stehen, wird nicht zurückgesetzt
-    expect(progress(s, 4)).toBeLessThan(0.3 + 4 * STEP);
+    // Die Landung nach dem Sprung kostet eine Rissstufe (0,125 s); der Rest ist Stehen.
+    expect(progress(s, 4)).toBeLessThan(0.3 + THIN_ICE_LANDING_LOAD + 4 * STEP);
+    const rest = THIN_ICE_TIME - progress(s, 4);
     let stood = 0, broke = false;
     for (let i = 0; i < 40 && !broke; i++) {
       for (const e of step(s, sampler)) if (e.type === 'iceBreak') broke = true;
       stood++;
     }
     expect(broke).toBe(true);
-    expect(Math.abs(stood - 0.2 / STEP)).toBeLessThanOrEqual(3);
+    expect(Math.abs(stood - rest / STEP)).toBeLessThanOrEqual(3);
   });
   it('Stoß von unten gegen D: kein Riss, kein Bruch', () => {
     const s = gameFrom(ROWS);
@@ -134,6 +143,57 @@ describe('Dünnes Eis: Rissstufen und Bruch', () => {
     expect(s.enemies[0]!.body.x).not.toBe(x0);
     expect(types(ev)).not.toContain('iceBreak');
     expect(s.thinIce.progress.every((v) => v === 0)).toBe(true);
+  });
+});
+
+describe('Dünnes Eis: Landelast (Schlussreview Important 2)', () => {
+  /** Lässt Kraxel (über der Zelle 4) einmal hüpfen und wieder landen; liefert die Events des Landeschritts. */
+  function hop(s: GameState, sampler: InputSampler): GameEvent[] {
+    step(s, sampler, { jump: true });
+    for (let i = 0; i < 200; i++) {
+      const ev = step(s, sampler);
+      if (ev.some((e) => e.type === 'land')) return ev;
+    }
+    throw new Error('keine Landung');
+  }
+  it('eine Landung ergibt Fortschritt 0,125 und die Rissstufe 1 im Landeschritt', () => {
+    const s = level();
+    const sampler = new InputSampler();
+    let ev: GameEvent[] = [];
+    for (let i = 0; i < 60 && !ev.some((e) => e.type === 'land'); i++) ev = step(s, sampler);
+    expect(types(ev)).toContain('land');
+    expect(progress(s, 4)).toBeCloseTo(0.125, 5);
+    expect(ev).toContainEqual({ type: 'iceCrack', cx: 4, cy: 8, stage: 1 });
+  });
+  it('Hüpfen auf der Stelle bricht D nach höchstens 4 Landungen', () => {
+    const s = level();
+    const sampler = new InputSampler();
+    settle(s, sampler);
+    let landings = 0, broke = false;
+    while (!broke && landings < 8) {
+      for (const e of hop(s, sampler)) if (e.type === 'iceBreak') broke = true;
+      landings++;
+    }
+    expect(broke).toBe(true);
+    expect(landings).toBeLessThanOrEqual(4);
+  });
+  it('ein Lauf über eine Kette aus 4 D, ohne Landung darauf, bricht nichts', () => {
+    const rows = ['.'.repeat(30), '.'.repeat(30), '.'.repeat(30), '.'.repeat(30), '.'.repeat(30), '.'.repeat(30), '.'.repeat(30), '.'.repeat(30),
+      '####DDDD######################', 'WWWWWWWWWWWWWWWWWWWWWWWWWWWWWW', '#'.repeat(30)];
+    const s = gameFrom(rows);
+    placePlayer(s, 1, 7);
+    const ev = runGame(s, [[{ right: true }, 90]]);
+    expect(types(ev)).not.toContain('iceBreak');
+    expect(s.player.body.x).toBeGreaterThan(9 * TILE);
+  });
+  it('die Landelast zählt für beide Zellen über der Naht', () => {
+    const s = gameFrom(ROWS);
+    placePlayer(s, 4, 6);
+    s.player.body.x = 5 * TILE - s.player.body.w / 2;
+    const sampler = new InputSampler();
+    for (let i = 0; i < 60 && !s.player.grounded; i++) step(s, sampler);
+    expect(progress(s, 4)).toBeCloseTo(0.125, 5);
+    expect(progress(s, 5)).toBeCloseTo(0.125, 5);
   });
 });
 

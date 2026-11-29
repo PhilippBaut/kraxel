@@ -190,6 +190,30 @@ describe('Übungsplatz: Eis-Abschnitt', () => {
   });
 });
 
+describe('validateLevel: dünnes Eis', () => {
+  const lv = (rows: string[]) => parseLevel('t', ['name: x', 'world: 2', '---', ...rows].join('\n'));
+  it('D ohne Wasser darunter ist ein Fehler mit Stelle und Zeile', () => {
+    const p = validateLevel(lv(['P.....', '.DD...', '######']), NONE);
+    expect(p.length).toBe(2);
+    expect(p[0]).toMatch(/Dünnes Eis D bei 1,1 \(Zeile 2/);
+  });
+  it('D über Wasser (auch tiefem) ist gültig; D über Luft nicht', () => {
+    expect(validateLevel(lv(['P.....', '###DD#', '###WW#', '######']), NONE)).toEqual([]);
+    expect(validateLevel(lv(['P.....', '###DD#', '###..#', '######']), NONE)).toHaveLength(2);
+  });
+  it('Start und Steinmännchen dürfen nicht auf D stehen', () => {
+    const p = validateLevel(lv(['P.S...', 'DDDD..', 'WWWW..', '######']), NONE);
+    expect(p.some((m) => /Start P bei 0,0 darf nicht auf dünnem Eis/.test(m))).toBe(true);
+    expect(p.some((m) => /Steinmännchen S bei 2,0 darf nicht auf dünnem Eis/.test(m))).toBe(true);
+  });
+  it('alle mitgelieferten Level bleiben gültig (D überall über Wasser)', () => {
+    for (const [id, text] of Object.entries(LEVELS)) {
+      const l = parseLevel(id, text);
+      expect(validateLevel(l, { requireEdelweiss: false, requireGoal: false }).filter((m) => /dünnem Eis|Dünnes Eis/.test(m)), id).toEqual([]);
+    }
+  });
+});
+
 describe('Kopfzeile stil', () => {
   it('stil: burg setzt den Burg-Stil, ohne Zeile ist er nicht gesetzt', () => {
     expect(parseLevel('t', 'name: t\nstil: burg\n---\nP.\n##').style).toBe('burg');

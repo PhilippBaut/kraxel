@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { TILE } from '../config.ts';
-import { PENGUIN_RANGE_X, PENGUIN_RANGE_Y, PENGUIN_SLIDE_SPEED, PENGUIN_SLIDE_TIME, PENGUIN_WINDUP } from './enemies.ts';
+import { PENGUIN_RANGE_X, PENGUIN_RANGE_Y, PENGUIN_RECOVER, PENGUIN_SLIDE_SPEED, PENGUIN_SLIDE_TIME, PENGUIN_WINDUP, stepEnemies } from './enemies.ts';
 import type { EnemyState } from './enemies.ts';
 import type { GameState } from './game.ts';
 import { Cell } from './types.ts';
 import { PLAYER_H } from './player.ts';
 import { soundsForEvents } from '../audio/sfx.ts';
 import { gameFrom, runGame } from './test-helpers.ts';
+import { STEP } from '../config.ts';
+import type { Body } from './types.ts';
 
 const types = (ev: Array<{ type: string }>) => ev.map((e) => e.type);
 /** Kraxel steht 30 Kacheln rechts vom Pinguin: weit außerhalb der Reichweite. */
@@ -303,5 +305,75 @@ describe('Rutschpinguin: Begegnung mit Kraxel', () => {
     const ev = runGame(s, [[{}, 1]]);
     expect(types(ev)).toContain('enemyDefeated');
     expect(pen(s).alive).toBe(false);
+  });
+});
+
+/** Ein Schritt nur für die Gegner, mit einem frei gesetzten Spielerkörper (kein Fallen, keine Treffer). */
+function stepPen(s: GameState, player: Body, n = 1): void {
+  for (let i = 0; i < n; i++) stepEnemies(s.enemies, s.grid, { x: 0, w: 512 }, STEP, s.platforms, player);
+}
+/** Spielerkörper 14×14 mit der Mitte `dx`/`dy` px von der Mitte des Pinguins. */
+const playerAt = (s: GameState, dx: number, dy: number): Body => {
+  const b = pen(s).body;
+  return { x: b.x + b.w / 2 + dx - 7, y: b.y + b.h / 2 + dy - 7, w: 14, h: 14, vx: 0, vy: 0 };
+};
+
+describe('Rutschpinguin: Auslöse-Grenzen (genau)', () => {
+  const flat = () => gameFrom(['.'.repeat(30), '.'.repeat(30), '.'.repeat(30), '.'.repeat(30), '.'.repeat(30), '.'.repeat(30), '.'.repeat(30), '.'.repeat(30), '..........p' + '.'.repeat(19), '#'.repeat(30)]);
+  it('genau 6 Kacheln waagerecht löst aus, 6 Kacheln + 1 px nicht', () => {
+    const a = flat();
+    stepPen(a, playerAt(a, PENGUIN_RANGE_X, 0));
+    expect(pen(a).mode).toBe('windup');
+    const b = flat();
+    stepPen(b, playerAt(b, PENGUIN_RANGE_X + 1, 0));
+    expect(pen(b).mode).toBe('walk');
+  });
+  it('genau 1 Kachel senkrecht löst aus, 1 Kachel + 1 px nicht', () => {
+    const a = flat();
+    stepPen(a, playerAt(a, 40, -PENGUIN_RANGE_Y));
+    expect(pen(a).mode).toBe('windup');
+    const b = flat();
+    stepPen(b, playerAt(b, 40, -PENGUIN_RANGE_Y - 1));
+    expect(pen(b).mode).toBe('walk');
+    const c = flat();
+    stepPen(c, playerAt(c, 40, PENGUIN_RANGE_Y + 1));
+    expect(pen(c).mode).toBe('walk');
+  });
+});
+
+describe('Rutschpinguin: Ansetzen an der Kante (Schlussreview Minor 2)', () => {
+  it('steht seine Front beim Ansetzen auf einer Kante, bleibt die Richtung zu Kraxel; er rutscht hinaus', () => {
+    // Boden nur links vom Pinguin und unter ihm; rechts davon Luft. Kraxel ist rechts, also auf der Luftseite.
+    const rows = [...Array(8).fill('.'.repeat(30)), '.'.repeat(30), '.'.repeat(30), '.....p' + '.'.repeat(24), '######' + '.'.repeat(24)];
+    rows[10] = '.....p' + '.'.repeat(24);
+    const s = gameFrom(rows);
+    const e = pen(s);
+    e.body.x = 5 * TILE + 2; // ganz rechts auf der letzten Bodenkachel
+    const player = playerAt(s, 5 * TILE, 0);
+    stepPen(s, player);
+    expect(e.mode).toBe('windup');
+    expect(e.dir).toBe(1);
+    stepPen(s, player, 25);
+    expect(e.dir).toBe(1);
+    expect(e.mode).toBe('slide');
+    expect(e.body.vx).toBe(PENGUIN_SLIDE_SPEED);
+  });
+});
+
+describe('Rutschpinguin: Aufstehpause (Schlussreview Minor 3)', () => {
+  it('nach dem Rutschen watschelt er mindestens 0,6 s, bevor er wieder ansetzt', () => {
+    const s = gameFrom(['.'.repeat(60), '.'.repeat(60), '.'.repeat(60), '.'.repeat(60), '.'.repeat(60), '.'.repeat(60), '.'.repeat(60), '.'.repeat(60), '..............p' + '.'.repeat(45), '#'.repeat(60)]);
+    expect(PENGUIN_RECOVER).toBe(0.6);
+    const e = pen(s);
+    setMode(s, 'slide', -1);
+    e.modeTimer = STEP; // das Rutschen endet im nächsten Schritt
+    const player = playerAt(s, 3 * TILE, 0);
+    stepPen(s, player);
+    expect(e.mode).toBe('walk');
+    let steps = 0;
+    while (e.mode === 'walk' && steps < 120) { stepPen(s, playerAt(s, 3 * TILE, 0)); steps++; }
+    expect(e.mode).toBe('windup');
+    expect(steps).toBeGreaterThanOrEqual(Math.round(PENGUIN_RECOVER / STEP) - 1);
+    expect(steps).toBeLessThanOrEqual(Math.round(PENGUIN_RECOVER / STEP) + 2);
   });
 });

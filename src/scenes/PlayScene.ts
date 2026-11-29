@@ -22,7 +22,7 @@ import type { Controls } from '../input/controls.ts';
 import { LEVELS, START_LEVEL } from '../levels/index.ts';
 import { WORLD1 } from '../maps/world1.ts';
 import { WorldView } from '../render/world-view.ts';
-import { worldTextureKeys } from '../gfx/world-keys.ts';
+import { worldLook, worldTextureKeys } from '../gfx/world-keys.ts';
 import { TEXT } from '../ui-text.ts';
 import type { Layout } from '../view/layout.ts';
 import type { ResultData } from './ResultScene.ts';
@@ -34,7 +34,6 @@ const BACKGROUND = [
   { name: 'clouds', factor: 0.32, drift: 3 },
   { name: 'hills', factor: 0.5, drift: 0 },
 ] as const;
-const PIT_SHADE = 0x120a1e;
 /** So lange steht GAME OVER da, dann geht es zurück zur Karte (Entwickler-Zugang: zum Titel) (s). */
 const GAME_OVER_WAIT = 2;
 const GAME_OVER_SCALE = 2;
@@ -380,6 +379,7 @@ export class PlayScene extends Phaser.Scene {
   /** Gruben (unterste Zeile frei) werden nach unten dunkel, wie im Entwurf. */
   private createPitShade(g: TileGrid): void {
     const shade = this.add.graphics().setDepth(-1);
+    const pitShade = worldLook(this.state.level.world).pitShade; // Farbe je Welt (Welt 1 violett, Welt 2 dunkles Eisblau)
     const bottom = g.height * TILE;
     const isPit = (cx: number) => !g.isSolid(cx, g.height - 1);
     /** Oberkante des Bodenstapels am unteren Levelrand in Spalte cx (px). */
@@ -396,9 +396,9 @@ export class PlayScene extends Phaser.Scene {
       const top = sides.length ? Math.max(...sides) : bottom - TILE;
       const depth = bottom - top, x = cx * TILE, w = (end - cx + 1) * TILE;
       const fade = pitFadeLength(depth);
-      shade.fillGradientStyle(PIT_SHADE, PIT_SHADE, PIT_SHADE, PIT_SHADE, 0, 0, PIT_ALPHA, PIT_ALPHA);
+      shade.fillGradientStyle(pitShade, pitShade, pitShade, pitShade, 0, 0, PIT_ALPHA, PIT_ALPHA);
       shade.fillRect(x, top, w, fade);
-      shade.fillStyle(PIT_SHADE, PIT_ALPHA);
+      shade.fillStyle(pitShade, PIT_ALPHA);
       shade.fillRect(x, top + fade, w, depth - fade);
       cx = end;
     }

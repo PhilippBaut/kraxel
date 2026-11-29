@@ -128,6 +128,28 @@ describe('Übungsplatz Eis: Grube mit Eiswasser ist fair', () => {
   });
 });
 
+describe('Übungsplatz Eis: Grube, voller Lauf und Loslassen am Eiseingang (Schlussreview)', () => {
+  const iceStartCx = pitStart - iceBeforePit;
+  it('aus vollem Lauf an jeder Stelle des Eiseingangs losgelassen: Kraxel bleibt auf dem Eis und fällt nicht in die Grube', () => {
+    for (const rel of [-32, -16, -8, 0, 4, 8, 12, 16]) {
+      const s = createGame(lv);
+      placePlayer(s, iceStartCx - 15, floor);
+      let released = false;
+      const sampler = new InputSampler();
+      for (let i = 0; i < 400; i++) {
+        const b = s.player.body, mid = b.x + b.w / 2;
+        if (!released && mid >= iceStartCx * TILE + rel) released = true;
+        stepGame(s, sampler.sample(held({ right: !released })), DEFAULT_TUNING, { x: 0, w: 512 }, STEP);
+        expect(s.phase, `loslassen Eis${rel >= 0 ? '+' : ''}${rel}, Bild ${i}`).toBe('playing');
+      }
+      const b = s.player.body;
+      expect(b.vx).toBe(0);
+      expect(b.x + b.w / 2, `Eis${rel}: bleibt an der Kante`).toBeLessThan(pitStart * TILE + 4); // die Fußmitte darf kurz über der Kante stehen (Gnade der Eiskante)
+      expect(s.player.grounded).toBe(true);
+    }
+  });
+});
+
 describe('Übungsplatz Eis: Steigeisen und die hohe Wand', () => {
   const tCx = crateCols('crampons')[0]!;
   const hCx = crateCols('helm').filter((cx) => cx < iceCols[0]!);
@@ -241,8 +263,8 @@ describe('Übungsplatz Eis: Kette aus dünnem Eis', () => {
   };
   const maxProgress = (s: GameState) => Math.max(...s.thinIce.cells.map((k) => s.thinIce.progress[k]!));
 
-  it('Aufbau: mindestens 4 D in einer Reihe über Eiswasser, dahinter eine Lücke, vor und hinter fester Boden', () => {
-    expect(chain.length).toBeGreaterThanOrEqual(4);
+  it('Aufbau: genau 4 D in einer Reihe über Eiswasser, dahinter eine Lücke, vor und hinter fester Boden', () => {
+    expect(chain.length).toBe(4);
     expect(chain[chain.length - 1]! - chainStart + 1).toBe(chain.length); // zusammenhängend
     for (const cx of chain) {
       for (let cy = surface + 1; cy < lv.height; cy++) expect(at(cx, cy), `unter D ${cx}`).toBe(Cell.Water);
@@ -251,6 +273,21 @@ describe('Übungsplatz Eis: Kette aus dünnem Eis', () => {
     expect(at(chainStart - 1, surface)).toBe(Cell.Ground);
     expect(at(gapEnd, surface)).toBe(Cell.Ground);
     expect(gap).toBeGreaterThanOrEqual(4);
+  });
+  it('Sicht hochkant (256 px): beim Betreten der Kette ist das ferne Ufer schon im Bild', () => {
+    const view = { w: 256, h: 256 }, levelPx = { w: lv.width * TILE, h: lv.height * TILE };
+    {
+      const s = createGame(lv);
+      placePlayer(s, startCx, floor); // Anlauf vom Steinmännchen
+      const cam = createCamera(s.player, view, levelPx);
+      const sampler = new InputSampler();
+      for (let i = 0; i < 400 && s.player.body.x + s.player.body.w / 2 < chainStart * TILE; i++) {
+        stepGame(s, sampler.sample(held({ right: true })), DEFAULT_TUNING, { x: cam.x, w: view.w }, STEP);
+        stepCamera(cam, s.player, view, levelPx, STEP);
+      }
+      expect(s.player.body.x + s.player.body.w / 2, 'Kette erreicht').toBeGreaterThanOrEqual(chainStart * TILE);
+      expect(cam.x + view.w, `Ufer (Spalte ${gapEnd}) sichtbar`).toBeGreaterThan(gapEnd * TILE + 4);
+    }
   });
   it('liegt hinter dem Steinmännchen und lässt vor dem Ziel mindestens 25 flache Spalten für den Pinguin-Abschnitt', () => {
     expect(chainStart).toBeGreaterThan(checkpointCx + 8); // Anlaufstrecke
