@@ -10,17 +10,18 @@ import { TileGrid } from '../core/grid.ts';
 import { InputSampler } from '../core/input-frame.ts';
 import { parseLevel, validateLevel } from '../core/level.ts';
 import type { LevelData } from '../core/level.ts';
-import { ICE_SKID_MUL, onIce } from '../core/player.ts';
-import type { FallingRock } from '../core/rockfall.ts';
 import { held, natuerlicherSpieler, placePlayer, runGame } from '../core/test-helpers.ts';
 import type { Script } from '../core/test-helpers.ts';
 import { DEFAULT_TUNING } from '../core/tuning.ts';
 import { Cell } from '../core/types.ts';
-import type { GameEvent, Held, SpecialItem } from '../core/types.ts';
+import type { GameEvent, Held } from '../core/types.ts';
 import { LEVELS } from './index.ts';
+import { count, exitOf, feetRow, goTo, goToX, has, hopOver, jumpTo, levelKit, midCol, midX, nameOf, play, runAndJump, standsAt, toEdge, walkRight } from './level-kit.ts';
+import type { Opts, Play } from './level-kit.ts';
 
 const L = parseLevel('2-1', LEVELS['2-1']);
 const G = TileGrid.fromLevel(L);
+const { cellAt, solid, calm, still, edelweiss, spawns, crates, rockAt, surface, pits, iceBefore, runUp } = levelKit(L, G);
 
 // Stellen aus 2-1.txt als (Spalte, Reihe). „Füße“ meint die Reihe, auf deren Oberkante Kraxel steht.
 const FLOOR = 14;                                           // Grundboden, Fels oder Eis
@@ -43,35 +44,6 @@ const ICICLES = [{ cx: 188, cy: 11 }, { cx: 194, cy: 11 }];
 const HIDDEN = { cx: 191, cy: 6 };                          // versteckte Kiste über dem Felsdach, Edelweiß 3 ganz oben
 const GOAL = { cx: 209 };
 
-type Opts = { helm?: boolean; special?: SpecialItem | null };
-type Span = { from: number; to: number };
-const feetRow = (s: GameState) => (s.player.body.y + s.player.body.h) / TILE;
-const midX = (s: GameState) => s.player.body.x + s.player.body.w / 2;
-const midCol = (s: GameState) => midX(s) / TILE;
-const cellAt = (cx: number, cy: number) => G.get(cx, cy);
-const solid = (cx: number, cy: number) => G.isSolid(cx, cy);
-/** Ohne Gegner: für Wege, bei denen es nur um Sprünge, Eis und Kisten geht. */
-const calm = (l: LevelData = L, opts: Opts = {}) => {
-  const s = createGame(l, undefined, opts);
-  s.enemies = [];
-  return s;
-};
-/** Ohne Gegner und ohne Eiszapfen: für reine Sprungphysik. */
-const still = (l: LevelData = L, opts: Opts = {}) => {
-  const s = calm(l, opts);
-  s.rocks = [];
-  return s;
-};
-const standsAt = (s: GameState, feet: number) => s.player.grounded && Math.abs(feetRow(s) - feet) < 1e-6;
-const has = (ev: GameEvent[], type: GameEvent['type']) => ev.some((e) => e.type === type);
-const count = (ev: GameEvent[], type: GameEvent['type']) => ev.filter((e) => e.type === type).length;
-const exitOf = (ev: GameEvent[]) => ev.find((e) => e.type === 'goal')?.exit ?? null;
-const edelweiss = (i: number) => L.spawns.find((s) => s.kind === 'edelweiss' && s.index === i)!;
-const spawns = (kind: string) => L.spawns.filter((s) => s.kind === kind);
-const crates = (item: string) => [...L.crates]
-  .filter(([, c]) => c.kind === 'item' && c.item === item)
-  .map(([i]) => ({ cx: i % L.width, cy: Math.floor(i / L.width) }));
-const rockAt = (s: GameState, r: { cx: number; cy: number }): FallingRock => s.rocks.find((k) => k.cx === r.cx && k.cy === r.cy)!;
 /** Level, in dem die Zelle (cx, cy) leer ist. */
 const withEmpty = (cx: number, cy: number) => {
   const rows = LEVELS['2-1'].split('\n');
@@ -81,141 +53,11 @@ const withEmpty = (cx: number, cy: number) => {
   return parseLevel('2-1', rows.join('\n'));
 };
 
-/** Oberkante der festen Säule, die in Spalte cx am Levelboden beginnt (schwebende Teile zählen nicht). */
-function surface(cx: number): number {
-  let cy = L.height - 1;
-  if (!solid(cx, cy)) return L.height;
-  while (cy > 0 && solid(cx, cy - 1)) cy--;
-  return cy;
-}
-/** Lücken in der untersten Reihe (Luft oder Eiswasser) als Spaltenbereiche. */
-function pits(): Span[] {
-  const out: Span[] = [];
-  for (let cx = 0; cx < L.width; cx++) {
-    if (solid(cx, L.height - 1)) continue;
-    const last = out[out.length - 1];
-    if (last && last.to === cx - 1) last.to = cx;
-    else out.push({ from: cx, to: cx });
-  }
-  return out;
-}
-/** Zusammenhängende Eiszellen an der Oberfläche direkt vor Spalte `cx` (nach links gezählt). */
-function iceBefore(cx: number): number {
-  let n = 0;
-  while (cellAt(cx - 1 - n, surface(cx - 1 - n)) === Cell.Ice) n++;
-  return n;
-}
 /** Hindernisse, über die gesprungen wird: Gruben und Mulden. `feet` ist die Absprunghöhe. */
 const OBSTACLES = [
   ...PITS.map((p) => ({ ...p, kind: 'Grube', feet: surface(p.from - 1) })),
   ...TROUGHS.map((t) => ({ from: t.from, to: t.to, kind: 'Mulde', feet: t.rim })),
 ].sort((a, b) => a.from - b.from);
-const nameOf = (o: Span & { kind?: string }) => `${o.kind ?? 'Grube'} ${o.from}-${o.to}`;
-/** Anlauf vor einem Hindernis: so viele Kacheln auf gleicher Höhe, mit zwei freien Reihen darüber, höchstens `max`. Liefert die erste Spalte. */
-function runUp(o: Span, max: number): number {
-  const top = surface(o.from - 1);
-  let start = o.from - 1;
-  while (start > o.from - max && surface(start - 1) === top && !solid(start - 1, top - 1) && !solid(start - 1, top - 2)) start--;
-  return start;
-}
-
-/**
- * Spielt mit einem durchgehenden Eingabe-Takt (Sprung gilt nur beim ersten gehaltenen Schritt als gedrückt).
- * `camera`: echte Kamera mit Bildbreite `viewW`; Gegner werden dann nur im Bild aktiv, wie im Spiel.
- */
-function play(s: GameState, viewW = 512, camera = false) {
-  const sampler = new InputSampler();
-  const view = { w: viewW, h: VIEW_H };
-  const levelPx = { w: s.level.width * TILE, h: s.level.height * TILE };
-  const cam = createCamera(s.player, view, levelPx);
-  const events: GameEvent[] = [];
-  const step = (input: Partial<Held> = {}, n = 1): GameEvent[] => {
-    const out: GameEvent[] = [];
-    for (let i = 0; i < n; i++) {
-      const ev = stepGame(s, sampler.sample(held(input)), DEFAULT_TUNING, camera ? { x: cam.x, w: viewW } : { x: 0, w: 512 }, STEP);
-      if (ev.some((e) => e.type === 'respawn')) Object.assign(cam, createCamera(s.player, view, levelPx)); // wie PlayScene
-      stepCamera(cam, s.player, view, levelPx, STEP);
-      out.push(...ev);
-    }
-    events.push(...out);
-    return out;
-  };
-  /** Spielt mit `input`, bis `done` gilt (höchstens `max` Schritte). */
-  const until = (input: Partial<Held>, done: () => boolean, max = 400): void => {
-    for (let i = 0; i < max && !done() && s.phase === 'playing'; i++) step(input);
-  };
-  return { step, until, cam, events, view, levelPx };
-}
-type Play = ReturnType<typeof play>;
-
-/** Rutscht Kraxel gerade auf Eis (ohne Steigeisen)? */
-const slippery = (s: GameState) => s.player.grounded && s.player.special !== 'crampons' && onIce(s.player, s.grid);
-/**
- * Eine Eingabe hin zu `x` (px, Körpermitte). Auf Fels: drücken, solange der Bremsweg reicht, sonst loslassen.
- * Auf Eis reicht Loslassen nicht: dort wird gegengelenkt, wenn der Bremsweg beim Gegenlenken erreicht ist.
- */
-function steer(s: GameState, x: number): Partial<Held> {
-  const b = s.player.body, dx = x - midX(s);
-  if (!slippery(s)) {
-    const stop = (b.vx * b.vx) / (2 * DEFAULT_TUNING.groundDecel);
-    if (dx > 1 && (b.vx <= 0 || dx > stop + 1)) return { right: true };
-    if (dx < -1 && (b.vx >= 0 || -dx > stop + 1)) return { left: true };
-    return {};
-  }
-  const stop = (b.vx * b.vx) / (2 * DEFAULT_TUNING.skidDecel * ICE_SKID_MUL);
-  if (Math.abs(dx) <= 1) return {};
-  if (dx > 0 && (b.vx <= 0 || dx > stop + 1)) return { right: true };
-  if (dx < 0 && (b.vx >= 0 || -dx > stop + 1)) return { left: true };
-  return b.vx > 4 ? { left: true } : b.vx < -4 ? { right: true } : {};
-}
-/** Geht gesteuert, bis die Körpermitte höchstens 1,5 px neben `x` (px) liegt, und bleibt stehen. Springt nicht. */
-function goToX(s: GameState, p: Play, x: number): void {
-  for (let i = 0; i < 900 && s.phase === 'playing'; i++) {
-    if (Math.abs(x - midX(s)) <= 1.5 && Math.abs(s.player.body.vx) < 1 && s.player.grounded) return;
-    p.step(steer(s, x));
-  }
-}
-/** Körpermitte auf die Mitte von Spalte `cx`. */
-const goTo = (s: GameState, p: Play, cx: number) => goToX(s, p, (cx + 0.5) * TILE);
-/** An die rechte Kante der Fläche, die in Spalte `edge` endet: Körper 2 px vor dem Rand. */
-const toEdge = (s: GameState, p: Play, edge: number) => goToX(s, p, (edge + 1) * TILE - 7);
-
-/** Läuft nach rechts, bis die Körpermitte hinter Spalte `cx` liegt; vor einer Stufe oder einem Höcker (feste Zelle auf Fußhöhe) ein Hüpfer. */
-function walkRight(s: GameState, p: Play, cx: number, max = 900): void {
-  for (let i = 0; i < max && midCol(s) < cx && s.phase === 'playing'; i++) {
-    const b = s.player.body;
-    const ahead = Math.floor((b.x + b.w + 1) / TILE), row = Math.floor((b.y + b.h - 1) / TILE);
-    p.step({ right: true, jump: s.player.grounded && s.grid.isSolid(ahead, row) });
-  }
-}
-
-/**
- * Springt (Sprung `hold` Schritte gehalten) und steuert in der Luft auf `target()` (px, Körpermitte) zu, wie ein Spieler, der eine
- * Landestelle anpeilt: drücken, solange der Bremsweg noch reicht, sonst gegensteuern. Endet, wenn Kraxel wieder steht.
- */
-function jumpTo(s: GameState, p: Play, target: () => number, hold = 20, settle = 10): void {
-  const brakeAccel = DEFAULT_TUNING.airAccel;
-  for (let i = 0; i < 150 && s.phase === 'playing' && (i === 0 || !s.player.grounded); i++) {
-    const b = s.player.body, dx = target() - midX(s);
-    const brake = (b.vx * Math.abs(b.vx)) / (2 * brakeAccel);
-    const dir = dx - brake > 3 ? { right: true } : dx - brake < -3 ? { left: true } : {};
-    p.step({ ...dir, jump: i < hold });
-  }
-  p.step({}, settle);
-}
-
-/** Läuft (rechts gehalten, also mit Anlauf) bis an die Kante vor `pit` und springt mit vollem Sprung auf die Fläche dahinter. */
-function runAndJump(s: GameState, p: Play, pit: Span): void {
-  p.until({ right: true }, () => s.player.body.x + s.player.body.w >= pit.from * TILE - 2, 600);
-  jumpTo(s, p, () => (pit.to + 2.5) * TILE, 40);
-}
-
-/** Über ein Hindernis aus dem Stand: an die Kante, kurz warten, hinüber auf die Fläche dahinter. */
-function hopOver(s: GameState, p: Play, o: Span, wait = 20): void {
-  toEdge(s, p, o.from - 1);
-  p.step({}, wait);
-  jumpTo(s, p, () => (o.to + 2.5) * TILE);
-}
 
 // Abschnitte des Hauptwegs. Jeder beginnt dort, wo der vorige endet; zusammen ergeben sie den Weg von P bis Z.
 const route = {
