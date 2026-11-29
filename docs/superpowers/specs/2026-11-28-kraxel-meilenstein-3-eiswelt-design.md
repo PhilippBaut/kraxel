@@ -86,7 +86,7 @@ Welt 2 ist die Eislandschaft. Sie bringt vier neue Level, eine Festung mit eigen
   - Platzhalter „FORTSETZUNG FOLGT“
 - Der geheime Ausgang von 2-2 öffnet eine Abkürzung zu 2-4, an 2-3 vorbei. Bei 1-3 war es eine Abkürzung zur Festung. So bleibt es abwechslungsreich.
 - Das Band nach der ersten Festung von Welt 2 heißt „EISWELT GESCHAFFT!“. `worldCleared` erkennt es bereits allgemein.
-- Gespeichert wird weiter in Speicherstand v2, ohne neues Format: Level-IDs sind weltweit eindeutig, und `lastNode` sagt, auf welcher Karte man steht. Unbekannte oder nicht offene Punkte fallen wie bisher auf den Start der Karte 1 zurück.
+- Gespeichert wird weiter in Speicherstand v2, ohne neues Format: Level-IDs sind weltweit eindeutig, und `lastNode` sagt, auf welcher Karte man steht. Unbekannte Punkte fallen auf den Start der Karte 1 zurück. Punkte, die nicht offen sind, fallen auf den Start ihrer eigenen Karte zurück. Ergänzt am 29.11. nach der Schluss-Review von Schritt 3.
 - Karte 2 bekommt eigene Kartenkacheln in der Eispalette.
 
 ## 4. Level
