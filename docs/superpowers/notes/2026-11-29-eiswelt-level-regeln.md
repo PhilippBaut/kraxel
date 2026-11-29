@@ -28,6 +28,24 @@ Das Beschleunigen bis zum Rennen dauert auf Eis wie auf Fels 1,0 s, weil der Ren
 
 Kraxels Fußmitte über Luft heißt, dass für ihn kein Eis mehr gilt. Die letzten Pixel vor einer Eiskante bremsen deshalb wie Fels. Wer langsam rutscht, bleibt an der Kante stehen. Das ist eine bewusste Gnade und durch einen Test festgelegt.
 
+## Dünnes Eis
+
+Messwerte aus der Schluss-Review von M3 Schritt 2. Die Landelast kam danach dazu.
+- Über eine Zelle gehen kostet ca. 0,27 s, rennen ca. 0,17 s. Die Bruchzeit beim Stehen ist 0,5 s.
+- Aus dem Stand braucht Kraxel ca. 0,2 s, um seine Zelle zu verlassen. Wer stehen bleibt, hat also ca. 0,3 s.
+- Jede Landung auf `D` kostet eine Rissstufe (0,125 s). Hüpfen auf der Stelle bricht eine Zelle nach höchstens 4 Landungen.
+- Stampfen bricht sofort.
+
+Regeln:
+- `D` liegt immer direkt über Eiswasser `W`. Das prüft die Level-Prüfung.
+- `P` und `S` stehen nie auf `D`.
+- Jede Kette aus dünnem Eis braucht einen Grund, stehen zu bleiben oder umzukehren. Sonst rennt man einfach drüber. Mögliche Gründe:
+  - ein Pinguin auf oder vor der Kette;
+  - eine bewegliche Plattform, auf die man von `D` aus wartet;
+  - ein Edelweiß oder eine Kiste in einer Sackgasse hinter `D`. Zurück im Gehen bricht die Kette, zurück im Rennen nicht.
+- Hochkant ist das Ufer hinter einer Kette schon zu sehen, bevor man sie betritt. Kette und Lücke zusammen sind höchstens 9 Kacheln lang.
+- Jeder solche Abschnitt bekommt einen Test mit echten Eingaben.
+
 ## Kraxelwände und Steigeisen
 
 | Wandhöhe | ohne Steigeisen | mit Steigeisen |
