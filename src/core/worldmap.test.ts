@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { defaultSave, type LevelRecord, type SaveData } from './save.ts';
 import { enterable, nodeAtPoint, nodeForLevel, nodeEdelweiss, nodeOpen, openedBetween, pathOpen, pickDirection, route, validateMap, withoutOpened, worldCleared, type WorldMap } from './worldmap.ts';
 import { WORLD1 } from '../maps/world1.ts';
+import { WORLD2 } from '../maps/world2.ts';
 import { levelHasEdelweiss, parseLevel } from './level.ts';
 import { LEVELS } from '../levels/index.ts';
 
@@ -177,5 +178,41 @@ describe('Kartenpunkt: Edelweiß in der Info', () => {
     expect(nodeEdelweiss(node('hut'), undefined, hat)).toBeNull();
     expect(nodeEdelweiss(node('pass-1'), undefined, hat)).toBeNull();
     expect(nodeEdelweiss(node('1-F'), st.levels['1-F'], hat)).toBeNull();
+  });
+});
+
+describe('Weltkarte: Inselwege nach dem Platzhalter-Rückfall', () => {
+  const label = (p: { from: string; to: string }) => `${p.from}→${p.to}`;
+  const normal = { completed: true, exits: { normal: true, secret: false } };
+  // 2-3, 2-4 und 2-F stehen als geschafft im Stand (Platzhalter-Zeit), 2-1 und 2-2 sind durch den Rückfall weg.
+  const island = save({ '2-3': normal, '2-4': normal, '2-F': normal });
+  const openLabels = (s: SaveData) => WORLD2.paths.filter((p) => pathOpen(WORLD2, p, s)).map(label);
+
+  it('nur Wege, deren Anfang vom Start aus erreichbar ist, sind offen: übrig bleibt pass-2→2-1', () => {
+    expect(openLabels(island)).toEqual(['pass-2→2-1']);
+    for (const id of ['2-2', '2-3', '2-4', '2-F', 'teaser-2']) expect(nodeOpen(WORLD2, id, island), id).toBe(false);
+    expect(nodeOpen(WORLD2, '2-1', island)).toBe(true);
+  });
+
+  it('Wegwahl und Route laufen nicht über die Inselwege', () => {
+    expect(route(WORLD2, 'pass-2', '2-4', island)).toBeNull();
+    expect(route(WORLD2, 'pass-2', '2-1', island)).toEqual(['pass-2', '2-1']);
+    // Von 2-1 aus gibt es keinen Weg nach rechts oben: der Weg 2-1→2-2 ist zu.
+    expect(pickDirection(WORLD2, '2-1', 'right', island)).toBeNull();
+    // Von 2-3 aus führt kein Weg zurück oder weiter, solange 2-3 nicht erreichbar ist.
+    expect(pickDirection(WORLD2, '2-3', 'up', island)).toBeNull();
+    expect(enterable(WORLD2, '2-3', island)).toBe(false);
+  });
+
+  it('wer 2-1 und 2-2 neu schafft, öffnet damit die abhängigen Wege: sie erscheinen im normalen Einzeichnen', () => {
+    const after = save({ '2-1': normal, '2-2': normal, '2-3': normal, '2-4': normal, '2-F': normal });
+    expect(openedBetween(WORLD2, island, after).map(label)).toEqual(['2-1→2-2', '2-2→2-3', '2-3→2-4', '2-4→2-F', '2-F→teaser-2']);
+    // Nach 2-1 allein geht nur der Weg zu 2-2 auf.
+    const only21 = save({ '2-1': normal, '2-3': normal, '2-4': normal, '2-F': normal });
+    expect(openedBetween(WORLD2, island, only21).map(label)).toEqual(['2-1→2-2']);
+    // withoutOpened stellt den Zustand vor dem Einzeichnen wieder her: danach sind die Inselwege wieder zu.
+    const opened = openedBetween(WORLD2, island, after);
+    const before = withoutOpened(WORLD2, after, opened);
+    expect(openLabels(before)).toEqual(['pass-2→2-1']);
   });
 });

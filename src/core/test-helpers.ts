@@ -1,4 +1,4 @@
-// Nur für Tests: baut ein Raster aus Textzeilen, lässt Spieler und Spiel laufen, und der „natürliche Spieler“ für Level-Tests.
+// Nur für Tests: baut ein Raster aus Textzeilen, lässt Spieler und Spiel laufen und liefert den „natürlichen Spieler“ für Level-Tests.
 import { Cell } from './types.ts';
 import type { GameEvent, Held } from './types.ts';
 import { STEP, TILE, VIEW_H } from '../config.ts';
@@ -89,6 +89,11 @@ export function runGame(s: GameState, script: Script, t: Tuning = DEFAULT_TUNING
 /** Wie ein Lauf des natürlichen Spielers endete; `kachel` ist die linke Körperkante in Kacheln. */
 export interface NatuerlichesEnde { ende: 'ziel' | 'tod' | 'falscherAusgang' | 'zeit'; kachel: number }
 
+/** Sieht der natürliche Spieler die Zelle als Wand? Luft, Wasser und versteckte Kisten nicht: durch eine versteckte Kiste läuft man hindurch. */
+export function istWand(c: Cell): boolean {
+  return c !== Cell.Empty && c !== Cell.Water && c !== Cell.HiddenCrate;
+}
+
 /**
  * „Natürlicher Spieler“: hält rechts und springt voll (20 Bilder gehalten), sobald in `trigger` Kacheln vor ihm eine Wand, eine Grube,
  * Wasser oder dünnes Eis liegt. `walk`: lässt alle 20 Bilder für ein Bild los und kommt so nie ins Rennen. Er läuft mit echter Kamera
@@ -109,7 +114,7 @@ export function natuerlicherSpieler(level: LevelData, trigger: number, walk: boo
         const cx = Math.floor(vorn + dx);
         const vorne = g.grid.get(cx, fussReihe);
         const unten = g.grid.get(cx, fussReihe + 1);
-        const wand = vorne !== Cell.Empty && vorne !== Cell.Water;
+        const wand = istWand(vorne);
         const grube = unten === Cell.Empty || unten === Cell.Water || unten === Cell.ThinIce;
         if (wand || grube) { sprungBeginn = f; break; }
       }

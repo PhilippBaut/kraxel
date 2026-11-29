@@ -88,19 +88,41 @@ export function validateMap(m: WorldMap, levelIds: readonly string[]): string[] 
   return errs;
 }
 
-/** Ein Weg ist offen, wenn er immer begehbar ist oder der Ausgang des Ausgangs-Levels gelöst ist. */
-export function pathOpen(m: WorldMap, p: MapPath, save: SaveData): boolean {
+/** Ist der Weg für sich freigeschaltet: immer begehbar oder der Ausgang des Ausgangs-Levels gelöst? Sagt noch nichts über die Erreichbarkeit. */
+function pathUnlocked(m: WorldMap, p: MapPath, save: SaveData): boolean {
   if (p.via === 'always') return true;
   const levelId = nodeById(m, p.from)?.levelId;
   if (levelId == null) return false;
   return save.levels[levelId]?.exits[p.via] === true;
 }
 
+/**
+ * Punkte, die vom Startpunkt aus über offene Wege erreichbar sind. Ein Weg zählt erst als offen, wenn er freigeschaltet ist und sein Anfang
+ * schon erreichbar ist: Wege hinter einem noch verschlossenen Punkt bleiben zu (kein Inselweg, etwa wenn nach einem Rückfall der Karte
+ * Einträge hinter dem Start noch stehen, davor aber fehlen).
+ */
+function reachableNodes(m: WorldMap, save: SaveData): Set<string> {
+  const seen = new Set<string>([m.start]);
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const p of m.paths) {
+      if (seen.has(p.from) && !seen.has(p.to) && pathUnlocked(m, p, save)) { seen.add(p.to); changed = true; }
+    }
+  }
+  return seen;
+}
+
+/** Ein Weg ist offen, wenn er freigeschaltet ist (immer begehbar oder Ausgang des Ausgangs-Levels gelöst) und sein Anfang vom Start aus erreichbar ist. */
+export function pathOpen(m: WorldMap, p: MapPath, save: SaveData): boolean {
+  return pathUnlocked(m, p, save) && reachableNodes(m, save).has(p.from);
+}
+
 /** Offene Wege in beide Richtungen: Nachbarn eines Punkts samt Weg. */
 function openNeighbours(m: WorldMap, id: string, save: SaveData): Array<{ to: string; path: MapPath }> {
+  const reach = reachableNodes(m, save);
   const out: Array<{ to: string; path: MapPath }> = [];
   for (const p of m.paths) {
-    if (!pathOpen(m, p, save)) continue;
+    if (!pathUnlocked(m, p, save) || !reach.has(p.from)) continue;
     if (p.from === id) out.push({ to: p.to, path: p });
     else if (p.to === id) out.push({ to: p.from, path: p });
   }
@@ -109,14 +131,7 @@ function openNeighbours(m: WorldMap, id: string, save: SaveData): Array<{ to: st
 
 /** Ein Punkt ist offen, wenn er vom Startpunkt aus über offene Wege erreichbar ist. */
 export function nodeOpen(m: WorldMap, id: string, save: SaveData): boolean {
-  const seen = new Set<string>([m.start]);
-  const queue = [m.start];
-  for (let i = 0; i < queue.length; i++) {
-    for (const { to } of openNeighbours(m, queue[i], save)) {
-      if (!seen.has(to)) { seen.add(to); queue.push(to); }
-    }
-  }
-  return seen.has(id);
+  return reachableNodes(m, save).has(id);
 }
 
 /** Wählt den offenen Weg, dessen erster Schritt am besten zur Richtung passt (Skalarprodukt > 0). */

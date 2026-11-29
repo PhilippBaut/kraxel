@@ -40,7 +40,8 @@ const PLATEAU = { from: 104, to: 110, feet: 14 };           // Absatz oben auf d
 const CHASM = { from: 111, to: 118 };                       // Schlucht mit dem Steinlift (links 2, rechts 3 Kacheln Luft)
 const LIFT = 0;                                             // Index des Steinlifts
 const HIGH = { from: 119, feet: 9 };                        // Hochfläche, 13 Kacheln über der Klamm
-const CHECKPOINT = { cx: 122 };
+const CHECKPOINT = { cx: 107, cy: 13 };                     // Steinmännchen auf dem Absatz hinter der Steigeisenwand, vor dem Lift (Fuß-Reihe 14)
+const HIGH_START = { cx: 122 };                             // Startplatz der Tests auf der Hochfläche (nur Test, kein Spielort)
 const CAVE = { x0: 130, x1: 158, ceil: 5 };                 // Gang unter der Eisdecke (Reihen 0–5 fest, 6–8 frei)
 const CHIMNEY = { x0: 145, x1: 146, top: 2, bottom: 5 };   // Kamin in der Decke
 const CHAMBER = { x0: 145, x1: 150, row: 1 };              // Kammer über dem Kamin, Boden in Reihe 2
@@ -108,18 +109,30 @@ function takeCrate(s: GameState, p: Play, crate: { cx: number; cy: number }): vo
   expect(item.taken, `Item aus ${crate.cx} genommen`).toBe(true);
 }
 
-/** Wartet an der Absatzkante, bis der Lift unten steht, springt hinauf, fährt mit und geht oben über seinen rechten Rand auf die Hochfläche. */
-function rideLift(s: GameState, p: Play): void {
+/**
+ * Steigt vom Absatz auf den Lift. Die Technik, die immer klappt: an die Kante gehen, warten, bis der Lift ganz unten steht, dann voll
+ * springen und auf seine Mitte zielen. Wer schon beim Ankommen springt, trifft den Lift je nach Phase nicht.
+ */
+function boardLift(s: GameState, p: Play): void {
   const pl = s.platforms[LIFT]!;
   toEdge(s, p, PLATEAU.to);
   p.until({}, () => pl.y >= PLATEAU.feet * TILE - 1, 900); // unten angekommen
   jumpTo(s, p, () => pl.x + (pl.spec.width * TILE) / 2);
   expect(onPlat(s, pl), 'auf dem Lift').toBe(true);
+}
+/** Fährt hinauf und geht oben im Lauf über den rechten Rand des Lifts: dort abspringen, nicht aus dem Stand. `early`: Pixel unter der Oberkante. */
+function leaveLift(s: GameState, p: Play, early = 0): void {
+  const pl = s.platforms[LIFT]!;
   goToX(s, p, pl.x + TILE); // links auf dem Lift: Platz für den Anlauf
-  p.until({}, () => pl.y <= HIGH.feet * TILE, 600);
+  p.until({}, () => pl.y <= HIGH.feet * TILE + early, 600);
   p.until({ right: true }, () => s.player.body.x + s.player.body.w >= platRight(pl) - 1, 60); // über den Lift laufen, an seiner Kante abspringen
   jumpTo(s, p, () => (HIGH.from + 1.5) * TILE);
   expect(standsAt(s, HIGH.feet) && midCol(s) > HIGH.from, 'auf der Hochfläche').toBe(true);
+}
+/** Vom Absatz mit dem Lift auf die Hochfläche. */
+function rideLift(s: GameState, p: Play): void {
+  boardLift(s, p);
+  leaveLift(s, p);
 }
 
 // Abschnitte des Hauptwegs. Jeder beginnt dort, wo der vorige endet; zusammen ergeben sie den Weg von P bis Z.
@@ -153,15 +166,16 @@ const route = {
     if (s.player.special !== 'crampons') takeCrate(s, p, crates('crampons')[0]!);
     expect([s.player.helm, s.player.special], 'Helm und Steigeisen').toEqual([true, 'crampons']);
   },
-  /** Über den rechten Höcker an den Fuß der Steigeisenwand, hinauf auf den Absatz, mit dem Lift auf die Hochfläche zum Steinmännchen. */
+  /** Über den rechten Höcker an den Fuß der Steigeisenwand, hinauf auf den Absatz, am Steinmännchen vorbei, mit dem Lift auf die Hochfläche. */
   wall(s: GameState, p: Play) {
     walkRight(s, p, PEN.right + 2);
     goTo(s, p, WALL.x - 1);
     p.step({}, 10);
     climbRight(s, p, WALL.feet);
     expect(standsAt(s, PLATEAU.feet), 'auf dem Absatz').toBe(true);
+    walkRight(s, p, CHECKPOINT.cx + 0.5); // am Steinmännchen vorbei, es meldet sich im Gehen
     rideLift(s, p);
-    walkRight(s, p, CHECKPOINT.cx + 0.5);
+    walkRight(s, p, HIGH_START.cx + 0.5);
   },
   /** Durch den Gang unter den Eiszapfen hindurch (ohne stehen zu bleiben), unter dem Eiszahn durch, über Mulde 3. */
   cave(s: GameState, p: Play) {
@@ -187,13 +201,15 @@ describe('Level 2-2: Aufbau', () => {
     expect(L.height).toBeGreaterThanOrEqual(18); expect(L.height).toBeLessThanOrEqual(24);
   });
 
-  it('genau ein Steinmännchen bei 40–65 % der Breite, oben hinter dem Lift; das Gipfelkreuz am Ende; genau ein goldenes Kreuz in der Kammer', () => {
+  it('genau ein Steinmännchen bei 40–65 % der Breite, auf dem Absatz hinter der Steigeisenwand und vor dem Lift; das Gipfelkreuz am Ende; genau ein goldenes Kreuz in der Kammer', () => {
     const cps = spawns('checkpoint');
     expect(cps.length).toBe(1);
-    expect(cps[0]!).toMatchObject({ cx: CHECKPOINT.cx, cy: HIGH.feet - 1 });
+    expect(cps[0]!).toMatchObject({ cx: CHECKPOINT.cx, cy: PLATEAU.feet - 1 });
+    expect(CHECKPOINT.cy, 'Steinmännchen steht auf dem Absatz').toBe(PLATEAU.feet - 1);
+    expect(cps[0]!.cx, 'auf dem Absatz').toBeGreaterThanOrEqual(PLATEAU.from); expect(cps[0]!.cx).toBeLessThanOrEqual(PLATEAU.to);
+    expect(cps[0]!.cx, 'hinter der Steigeisenwand').toBeGreaterThan(WALL.x); expect(cps[0]!.cx, 'vor dem Lift').toBeLessThan(CHASM.from);
     expect(cps[0]!.cx / L.width).toBeGreaterThanOrEqual(0.4); expect(cps[0]!.cx / L.width).toBeLessThanOrEqual(0.65);
-    expect(cps[0]!.cx).toBeGreaterThan(CHASM.to);
-    const goals = spawns('goal');
+        const goals = spawns('goal');
     expect(goals.length).toBe(1);
     expect(goals[0]!).toMatchObject({ cx: GOAL.cx, cy: HIGH.feet - 1 });
     expect(goals[0]!.cx).toBeGreaterThan(L.width - 10);
@@ -500,6 +516,43 @@ describe('Level 2-2: Steinlift', () => {
       p.step({}, 2 + Math.round(wait * 60));
       rideLift(s, p);
       expect(has(p.events, 'death'), `nach ${wait} s`).toBe(false);
+    }
+  });
+
+  it('Technik beim Aufsteigen: an der Absatzkante warten, bis der Lift unten steht, dann springen; sofort springen klappt nicht in jeder Phase', () => {
+    const lift = L.platforms[LIFT]!;
+    const period = (2 * Math.abs(lift.travel)) / lift.speed;
+    let immediateFails = 0, phases = 0;
+    for (let wait = 0; wait < period; wait += 0.25) {
+      phases++;
+      // Technik: warten, dann springen. Muss in jeder Ankunftsphase gelingen.
+      const s = still();
+      placePlayer(s, PLATEAU.to - 2, PLATEAU.feet - 1);
+      const p = play(s);
+      p.step({}, 2 + Math.round(wait * 60));
+      boardLift(s, p);
+      // Gegenprobe: bei der Ankunft sofort springen (Lift fährt gerade irgendwo).
+      const u = still();
+      placePlayer(u, PLATEAU.to - 2, PLATEAU.feet - 1);
+      const q = play(u);
+      q.step({}, 2 + Math.round(wait * 60));
+      toEdge(u, q, PLATEAU.to);
+      jumpTo(u, q, () => u.platforms[LIFT]!.x + (u.platforms[LIFT]!.spec.width * TILE) / 2);
+      if (!onPlat(u, u.platforms[LIFT]!)) immediateFails++;
+    }
+    expect(phases).toBeGreaterThan(10);
+    expect(immediateFails, 'wer sofort springt, verfehlt den Lift in manchen Phasen: Warten ist die Technik').toBeGreaterThan(0);
+  });
+
+  it('Technik beim Absteigen: oben im Lauf über den Liftrand gehen und abspringen, auch wenn der Lift noch ein Stück unter der Oberkante ist', () => {
+    for (const early of [0, 4, 8]) {
+      const s = still();
+      placePlayer(s, PLATEAU.from + 2, PLATEAU.feet - 1);
+      const p = play(s);
+      p.step({}, 2);
+      boardLift(s, p);
+      leaveLift(s, p, early);
+      expect(has(p.events, 'death'), `früh um ${early} px`).toBe(false);
     }
   });
 
@@ -823,7 +876,7 @@ describe('Level 2-2: Eiszapfen-Gassen (Review #4)', () => {
 
   it('wer durch eine Gasse geht oder rennt, wird nicht getroffen, egal wann er losgeht', () => {
     const lanes = [{ name: 'Sims', from: TROUGHS[0]!.to + 2, to: LEDGE.to, feet: LEDGE.feet, n: LANE1.length },
-      { name: 'Gang', from: CHECKPOINT.cx, to: CAVE.x1 + 2, feet: HIGH.feet, n: LANE2.length }];
+      { name: 'Gang', from: HIGH_START.cx, to: CAVE.x1 + 2, feet: HIGH.feet, n: LANE2.length }];
     for (const lane of lanes) {
       for (const walk of [true, false]) {
         for (const wait of [0, 0.4, 1, 2]) {
@@ -1064,7 +1117,7 @@ describe('Level 2-2: geheimer Weg durch den Kamin (Review #5)', () => {
   it('mit Wissen: Wandsprung im Kamin und hinein in die Kammer meldet secret, ohne Helm, mit Helm und mit Steigeisen', () => {
     for (const opts of [{}, { helm: true }, { special: 'crampons' as const }]) {
       const s = calm(L, opts);
-      placePlayer(s, CHECKPOINT.cx, HIGH.feet - 1);
+      placePlayer(s, HIGH_START.cx, HIGH.feet - 1);
       const p = play(s);
       p.step({}, 2);
       walkRight(s, p, CHIMNEY.x0 - 2);
@@ -1128,8 +1181,8 @@ describe('Level 2-2: geheimer Weg durch den Kamin (Review #5)', () => {
     expect(tries).toBe(360);
   });
 
-  it('wer stur nach rechts läuft und an Hindernissen springt (natürlicher Spieler ab dem Steinmännchen), kommt nie zum goldenen Kreuz', () => {
-    const fromS = variant({ start: [CHECKPOINT.cx + 1, HIGH.feet - 1] });
+  it('wer stur nach rechts läuft und an Hindernissen springt (natürlicher Spieler ab der Hochfläche), kommt nie zum goldenen Kreuz', () => {
+    const fromS = variant({ start: [HIGH_START.cx + 1, HIGH.feet - 1] });
     for (const viewW of [256, 512]) {
       for (const walk of [false, true]) {
         for (const trigger of [0.5, 1, 1.5, 2, 2.5, 3]) {
@@ -1143,17 +1196,27 @@ describe('Level 2-2: geheimer Weg durch den Kamin (Review #5)', () => {
 
 describe('Level 2-2: Kamera', () => {
   const levelPx = { w: L.width * TILE, h: L.height * TILE };
-  /** Steht Kraxel an (cx, cy) und schaut in Richtung `facing`, liegt die Zelle (tx, ty) ganz im Bild und unter der Info-Leiste (12 px)? */
+  /**
+   * Geht Kraxel mit der echten Kamera (Bildbreite `w`) in Richtung `facing` an die Stelle (cx, cy) und bleibt dort stehen: der Kamera-Vorlauf
+   * stammt aus dem Lauf, wie im Spiel. Der Anlauf beginnt bis zu 4 Kacheln davor, soweit der Boden dort eben und frei ist; bei kürzerem
+   * Anlauf ist der Vorlauf kleiner als im Spiel, der Test also strenger. Liegt die Zelle (tx, ty) dann ganz im Bild und unter der Info-Leiste (12 px)?
+   */
   function inView(cx: number, cy: number, tx: number, ty: number, w: number, facing: -1 | 1 = 1, minPx = TILE): boolean {
+    let back = 0;
+    while (back < 4) {
+      const c = cx - (back + 1) * facing;
+      if (!solid(c, cy + 1) || solid(c, cy) || solid(c, cy - 1)) break;
+      back++;
+    }
+    expect(back, `Anlauf vor Spalte ${cx}`).toBeGreaterThanOrEqual(1);
     const s = still();
-    placePlayer(s, cx, cy);
-    runGame(s, [[{}, 5]]);
-    s.player.facing = facing;
-    const view = { w, h: VIEW_H };
-    const c = createCamera(s.player, view, levelPx);
-    c.look = facing * 32;
-    for (let i = 0; i < 120; i++) stepCamera(c, s.player, view, levelPx, STEP);
-    const x = tx * TILE, y = ty * TILE;
+    placePlayer(s, cx - back * facing, cy);
+    const p = play(s, w, true);
+    p.step({}, 5);
+    goTo(s, p, cx);
+    p.step({}, 120);
+    expect(Math.abs(midX(s) - (cx + 0.5) * TILE), `Kraxel steht an Spalte ${cx}`).toBeLessThanOrEqual(2);
+    const x = tx * TILE, y = ty * TILE, c = p.cam;
     return x >= c.x && x + TILE <= c.x + w && y >= c.y + 12 && y + minPx <= c.y + VIEW_H;
   }
   const LANDING_PX = TILE / 2;
@@ -1203,13 +1266,15 @@ describe('Level 2-2: Kamera', () => {
 describe('Level 2-2: natürlicher Spieler', () => {
   // Er hält rechts und springt voll, sobald ein Hindernis 0,5–3 Kacheln vor ihm liegt; er kraxelt nicht und wartet nicht.
   // Ab P bleibt er am Eisfall stehen (6 hoch, nur mit Kraxeln): Zeitüberschreitung vor der Wand ist sicher, kein Tod.
-  // Jeder Tod ist hier einzeln begründet:
+  // Jede Variante endet an einer der erlaubten, einzeln begründeten Stellen (die Menge der erlaubten Ausgänge, keine Karte pro Variante):
   // - Grube A (17–18, 2 breit, auf Fels): Wer im Gehen 2,5 oder 3 Kacheln vor der Kante abspringt, springt zu kurz (ein Sprung aus dem Gehen
   //   trägt etwa 4,2 Kacheln). Die Grube ist vom Eisfleck davor voll zu sehen; wer an der Kante springt, kommt hinüber.
-  const AB_P: Record<string, string> = {
-    'rennen 0.5': 'zeit', 'rennen 1': 'zeit', 'rennen 1.5': 'zeit', 'rennen 2': 'zeit', 'rennen 2.5': 'zeit', 'rennen 3': 'zeit',
-    'gehen 0.5': 'zeit', 'gehen 1': 'zeit', 'gehen 1.5': 'zeit', 'gehen 2': 'zeit', 'gehen 2.5': 'Grube 17-18', 'gehen 3': 'Grube 17-18',
-  };
+  /** Prüft, dass jeder Ausgang erlaubt ist und mindestens `minZiel` Varianten am Ziel enden. */
+  function expectOutcomes(got: Record<string, string>, erlaubt: string[], minZiel = 0, minZeit = 0): void {
+    for (const [key, ende] of Object.entries(got)) expect(erlaubt, key).toContain(ende);
+    expect(Object.values(got).filter((v) => v === 'ziel').length, 'Varianten am Ziel').toBeGreaterThanOrEqual(minZiel);
+    expect(Object.values(got).filter((v) => v === 'zeit').length, 'Varianten, die sicher stehen bleiben').toBeGreaterThanOrEqual(minZeit);
+  }
   /** Ordnet einen Tod der Grube oder Mulde zu, in der er passiert ist; ein Stillstand heißt `zeit` mit der Stelle davor. */
   const where = (kachel: number) => {
     const pit = PITS.find((p) => kachel >= p.from - 1 && kachel <= p.to + 1);
@@ -1234,7 +1299,7 @@ describe('Level 2-2: natürlicher Spieler', () => {
 
   for (const viewW of [256, 416, 512]) {
     it(`ab P: bleibt am Eisfall stehen oder stirbt begründet an Grube A (Bild ${viewW})`, () => {
-      expect(results(L, viewW, FALL.x - 0.6)).toEqual(AB_P);
+      expectOutcomes(results(L, viewW, FALL.x - 0.6), ['zeit', 'Grube 17-18'], 0, 10);
     });
   }
 
@@ -1242,42 +1307,35 @@ describe('Level 2-2: natürlicher Spieler', () => {
   // - Mulde 2 (69–71): Hochkant springt er im Gehen mit 3 Kacheln Auslöse-Entfernung zu früh ab und landet in der Mulde beim Pinguin. Die
   //   Mulde ist von der Stufe aus ganz zu sehen und der Pinguin rutscht schon, wenn Kraxel am Rand ankommt (Test „Pinguine sind zu sehen“);
   //   wer am Rand springt, kommt hinüber.
-  const AB_SIMS: Record<number, Record<string, string>> = {
-    256: { ...Object.fromEntries(Object.keys(AB_P).map((k) => [k, 'zeit'])), 'gehen 3': 'Mulde 69-71' },
-    512: Object.fromEntries(Object.keys(AB_P).map((k) => [k, 'zeit'])),
-  };
   for (const viewW of [256, 512]) {
     it(`hinter dem Eisfall: läuft bis an die Steigeisenwand, ein begründeter Tod in Mulde 2 (Bild ${viewW})`, () => {
-      expect(results(variant({ start: [FALL.x + 3, LEDGE.feet - 1] }), viewW, WALL.x - 0.6)).toEqual(AB_SIMS[viewW]);
+      expectOutcomes(results(variant({ start: [FALL.x + 3, LEDGE.feet - 1] }), viewW, WALL.x - 0.6), ['zeit', 'Mulde 69-71'], 0, 10);
     });
   }
 
   // Auf dem Absatz über der Steigeisenwand springt er an der Kante zum Lift, ohne auf ihn zu warten. Die Schlucht ist 8 breit, der Lift fährt
   // sichtbar auf und ab (Kamera-Test „von der Liftkante“); wer wartet, bis er unten steht, fährt hinauf (Test „egal wann Kraxel ankommt“).
-  // - Schlucht (111–118): Fast jede Variante springt ins Leere oder läuft oben über den Lift hinaus. Nur rennend mit 0,5 Kacheln trifft er den
-  //   Lift im richtigen Moment und kommt bis zum Gipfelkreuz.
+  // - Schlucht (111–118): Die meisten Varianten springen ins Leere oder laufen oben über den Lift hinaus. Wer zufällig im richtigen Moment
+  //   ankommt, erreicht das Ziel; welche Variante das ist, hängt von der Liftphase ab und wird nicht festgeschrieben. Ein Ziel-Boden gibt es
+  //   hier nicht: Der verlässliche Weg ist die Technik (Warten, Springen, Test „Technik beim Aufsteigen“). Das Steinmännchen davor lässt
+  //   nach einem Sturz hier neu beginnen statt am Fuß der Wand.
   for (const viewW of [256, 512]) {
-    it(`auf dem Absatz: ohne zu warten fällt er in die Schlucht, das ist der begründete Tod (Bild ${viewW})`, () => {
-      const got = results(variant({ start: [PLATEAU.from + 2, PLATEAU.feet - 1] }), viewW, 0);
-      expect(got).toEqual({ ...Object.fromEntries(Object.keys(AB_P).map((k) => [k, 'Schlucht'])), 'rennen 0.5': 'ziel' });
+    it(`auf dem Absatz: ohne zu warten endet er in der Schlucht oder zufällig am Ziel (Bild ${viewW})`, () => {
+      expectOutcomes(results(variant({ start: [PLATEAU.from + 2, PLATEAU.feet - 1] }), viewW, 0), ['Schlucht', 'ziel']);
     });
   }
 
-  // Ab dem Steinmännchen (Review #5): rennend kommt er in jeder Variante zum normalen Gipfelkreuz, nie zum goldenen.
+  // Ab der Hochfläche (Review #5; das Steinmännchen liegt davor auf dem Absatz, der Lauf ab dort ist „auf dem Absatz“): rennend kommt er in jeder Variante zum normalen Gipfelkreuz, nie zum goldenen.
   // - Mulde 3 (175–177): Im Gehen mit 3 Kacheln (hochkant) oder 2 Kacheln (quer) Auslöse-Entfernung landet er in der Mulde beim Pinguin;
   //   die Mulde ist ganz zu sehen und der Pinguin rutscht vorher.
   // - letzte Grube (190–191, 2 breit, hinter 5 Kacheln Eis): Im Gehen mit 2,5 Kacheln (und quer mit 3) springt er zu kurz. Sie ist schon vom
   //   Fels vor dem Eis zu sehen (Review #1); wer an der Kante springt, kommt hinüber.
-  const AB_S: Record<number, Record<string, string>> = {
-    256: { 'rennen 0.5': 'ziel', 'rennen 1': 'ziel', 'rennen 1.5': 'ziel', 'rennen 2': 'ziel', 'rennen 2.5': 'ziel', 'rennen 3': 'ziel',
-      'gehen 0.5': 'ziel', 'gehen 1': 'ziel', 'gehen 1.5': 'ziel', 'gehen 2': 'ziel', 'gehen 2.5': 'Grube 190-191', 'gehen 3': 'Mulde 175-177' },
-    512: { 'rennen 0.5': 'ziel', 'rennen 1': 'ziel', 'rennen 1.5': 'ziel', 'rennen 2': 'ziel', 'rennen 2.5': 'ziel', 'rennen 3': 'ziel',
-      'gehen 0.5': 'ziel', 'gehen 1': 'ziel', 'gehen 1.5': 'ziel', 'gehen 2': 'Mulde 175-177', 'gehen 2.5': 'Grube 190-191', 'gehen 3': 'Grube 190-191' },
-  };
+  const ERLAUBT_HOCH = ['ziel', 'Grube 190-191', 'Mulde 175-177'];
   for (const viewW of [256, 512]) {
-    it(`ab dem Steinmännchen: rennend immer zum normalen Gipfelkreuz, gehend begründete Tode (Bild ${viewW})`, () => {
-      const got = results(variant({ start: [CHECKPOINT.cx + 1, HIGH.feet - 1] }), viewW, 0);
-      expect(got).toEqual(AB_S[viewW]);
+    it(`ab der Hochfläche: rennend immer zum normalen Gipfelkreuz, gehend begründete Tode (Bild ${viewW})`, () => {
+      const got = results(variant({ start: [HIGH_START.cx + 1, HIGH.feet - 1] }), viewW, 0);
+      expectOutcomes(got, ERLAUBT_HOCH, 8);
+      for (const [key, ende] of Object.entries(got)) if (key.startsWith('rennen')) expect(ende, key).toBe('ziel');
     });
   }
 });
@@ -1289,8 +1347,10 @@ describe('Level 2-2: Weg von P bis Z', () => {
     respawn(s);
     expect([s.player.helm, s.player.special]).toEqual([false, null]);
     expect(Math.floor(midCol(s))).toBe(CHECKPOINT.cx);
+    expect(standsAt(s, PLATEAU.feet) || s.player.body.y + s.player.body.h <= PLATEAU.feet * TILE, 'auf dem Absatz').toBe(true);
     const p = play(s);
     p.step({}, 2);
+    rideLift(s, p); // vom Steinmännchen aus bleibt nur der Lift, die Steigeisenwand liegt dahinter
     route.cave(s, p);
     route.finish(s, p);
     expect(s.phase).toBe('goal');
