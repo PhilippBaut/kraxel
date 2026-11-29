@@ -6,14 +6,17 @@ export const SAVE_KEY_V1 = 'kraxel-save-v1';
 
 export type ExitKind = 'normal' | 'secret';
 export interface LevelRecord { bestTime: number | null; edelweiss: [boolean, boolean, boolean]; completed: boolean; exits: { normal: boolean; secret: boolean } }
-/** `levelRevs`: Fassung der Level-Einträge je Level-ID. Steigt die Fassung eines Levels, wird sein alter Eintrag einmal verworfen (siehe `FORTRESS_REV`). */
+/** `levelRevs`: Fassung der Level-Einträge je Level-ID. Steigt die Fassung eines Levels, wird sein alter Eintrag einmal verworfen (siehe `LEVEL_REVS`). */
 export interface SaveData { version: 2; levels: Record<string, LevelRecord>; muted: boolean; musicMuted: boolean; lastNode: string | null; levelRevs: Record<string, number> }
 
-/** 1-F war zuerst ein Platzhalter, der in Sekunden zu schaffen war. Stände ohne diese Fassung verlieren den 1-F-Eintrag (einmalig, Version 2 bleibt). */
-const FORTRESS_REV = 1;
+/**
+ * Fassung der Level-Einträge je Level-ID. Stimmt die gespeicherte Fassung nicht mit dieser Tabelle überein, wird der Eintrag dieses Levels einmal verworfen (Version 2 bleibt).
+ * 1-F war zuerst ein Platzhalter, der in Sekunden zu schaffen war. Wird ein Platzhalter-Level durch das echte ersetzt, kommt seine ID mit der nächsten Fassung hierher.
+ */
+export const LEVEL_REVS: Readonly<Record<string, number>> = { '1-F': 1 };
 
 export function defaultSave(): SaveData {
-  return { version: 2, levels: {}, muted: false, musicMuted: false, lastNode: null, levelRevs: { '1-F': FORTRESS_REV } };
+  return { version: 2, levels: {}, muted: false, musicMuted: false, lastNode: null, levelRevs: { ...LEVEL_REVS } };
 }
 
 /** Gültige Fassungen übernehmen; alles andere (fehlend, kaputt) gilt als nicht vorhanden. */
@@ -25,14 +28,17 @@ function readRevs(v: unknown): Record<string, number> {
 }
 
 /**
- * Einmalig und wiederholbar: Platzhalter-1-F verwerfen. Zeigt `lastNode` auf den nun gesperrten Teaser, geht es zurück zur Festung (die Karte fällt bei jedem anderen ungültigen Punkt selbst auf den Start zurück).
- * Mit echtem 1-F-Eintrag heißt der Teaser inzwischen Pass `pass-1`.
+ * Einmalig und wiederholbar: Einträge mit veralteter Fassung verwerfen und die Fassung nachtragen. Ein verworfenes Level lässt `lastNode` stehen (die Karte fällt selbst auf den Start zurück).
+ * Sonderfall Teaser: Zeigt `lastNode` auf den nun gesperrten Teaser, geht es zur Festung zurück, wenn deren Platzhalter-Eintrag fiel. Mit echtem 1-F-Eintrag heißt der Teaser inzwischen Pass `pass-1`.
  */
-function migrate(d: SaveData): SaveData {
-  if (d.levelRevs['1-F'] === FORTRESS_REV) return d.lastNode === 'teaser' ? { ...d, lastNode: 'pass-1' } : d;
+function migrate(d: SaveData, revs: Readonly<Record<string, number>>): SaveData {
+  const stale = Object.keys(revs).filter((id) => d.levelRevs[id] !== revs[id]);
+  const teaser = d.lastNode === 'teaser';
+  if (stale.length === 0) return teaser ? { ...d, lastNode: 'pass-1' } : d;
   const levels = { ...d.levels };
-  delete levels['1-F'];
-  return { ...d, levels, lastNode: d.lastNode === 'teaser' ? '1-F' : d.lastNode, levelRevs: { ...d.levelRevs, '1-F': FORTRESS_REV } };
+  const levelRevs = { ...d.levelRevs };
+  for (const id of stale) { delete levels[id]; levelRevs[id] = revs[id]!; }
+  return { ...d, levels, lastNode: teaser ? (stale.includes('1-F') ? '1-F' : 'pass-1') : d.lastNode, levelRevs };
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -47,7 +53,7 @@ function baseLevelOk(v: Record<string, unknown>): boolean {
   return timeOk && edelweissOk && typeof completed === 'boolean';
 }
 
-function parseV2(raw: string): SaveData | null {
+function parseV2(raw: string, revs: Readonly<Record<string, number>>): SaveData | null {
   const data: unknown = JSON.parse(raw);
   if (!isRecord(data) || data.version !== 2) return null;
   const { levels, muted, musicMuted, lastNode } = data;
@@ -61,11 +67,11 @@ function parseV2(raw: string): SaveData | null {
     const e = rec.edelweiss as boolean[];
     out[id] = { bestTime: rec.bestTime as number | null, edelweiss: [e[0], e[1], e[2]], completed: rec.completed as boolean, exits: { normal: exits.normal, secret: exits.secret } };
   }
-  return migrate({ version: 2, levels: out, muted, musicMuted, lastNode, levelRevs: readRevs(data.levelRevs) });
+  return migrate({ version: 2, levels: out, muted, musicMuted, lastNode, levelRevs: readRevs(data.levelRevs) }, revs);
 }
 
 /** Alten v1-Stand übernehmen: ein abgeschlossenes Level zählt als normaler Ausgang. */
-function parseV1(raw: string): SaveData | null {
+function parseV1(raw: string, revs: Readonly<Record<string, number>>): SaveData | null {
   const data: unknown = JSON.parse(raw);
   if (!isRecord(data) || data.version !== 1) return null;
   const { levels, muted } = data;
@@ -77,22 +83,22 @@ function parseV1(raw: string): SaveData | null {
     const completed = rec.completed as boolean;
     out[id] = { bestTime: rec.bestTime as number | null, edelweiss: [e[0], e[1], e[2]], completed, exits: { normal: completed, secret: false } };
   }
-  return migrate({ version: 2, levels: out, muted, musicMuted: false, lastNode: null, levelRevs: {} });
+  return migrate({ version: 2, levels: out, muted, musicMuted: false, lastNode: null, levelRevs: {} }, revs);
 }
 
-function tryRead(store: KeyValueStore, key: string, parse: (raw: string) => SaveData | null): SaveData | null {
+function tryRead(store: KeyValueStore, key: string, parse: (raw: string, revs: Readonly<Record<string, number>>) => SaveData | null, revs: Readonly<Record<string, number>>): SaveData | null {
   try {
     const raw = store.getItem(key);
-    return raw === null ? null : parse(raw);
+    return raw === null ? null : parse(raw, revs);
   } catch {
     return null;
   }
 }
 
-/** Gespeicherten Stand lesen: v2, sonst v1 übernommen, sonst Standard. Wirft nie. */
-export function loadSave(store: KeyValueStore | null): SaveData {
+/** Gespeicherten Stand lesen: v2, sonst v1 übernommen, sonst Standard. Wirft nie. `revs`: Fassungstabelle (nur Tests ersetzen sie). */
+export function loadSave(store: KeyValueStore | null, revs: Readonly<Record<string, number>> = LEVEL_REVS): SaveData {
   if (!store) return defaultSave();
-  return tryRead(store, SAVE_KEY, parseV2) ?? tryRead(store, SAVE_KEY_V1, parseV1) ?? defaultSave();
+  return tryRead(store, SAVE_KEY, parseV2, revs) ?? tryRead(store, SAVE_KEY_V1, parseV1, revs) ?? defaultSave();
 }
 
 /** Speichern wirft nie: ist der Speicher voll oder gesperrt, gilt der Stand nur für diese Sitzung. */

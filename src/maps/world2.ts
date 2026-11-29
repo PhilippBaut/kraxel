@@ -1,5 +1,5 @@
 // Karte der Eiswelt: ein verschneites Hochtal mit gefrorenem See, 16 x 12 Kacheln (256 x 192 px bei 16 px Kacheln).
-// Kachelzeichen (nur Deko, Wege und Punkte zeichnet die Karten-Szene aus `nodes` und `paths`):
+// Kachelzeichen (nur Deko; unter Wegen und Punkten steht immer `.`, Wege und Punkte zeichnet die Karten-Szene aus `nodes` und `paths`):
 //   .  Schnee      ~  gefrorener See      T  Tanne      ^  Eisfelsen      *  Eiskristall
 // Unten links liegt der Pass zurück zur Almwiese, die Level steigen nach oben zur Frostburg, darüber am Rand der Platzhalter.
 // Der geheime Weg 2-2 → 2-4 läuft nördlich am Weg über 2-3 vorbei und trifft ihn nur an den Enden.
@@ -26,18 +26,18 @@ export const WORLD2: WorldMap = {
   width: 16,
   height: 12,
   tiles: [
-    '^^T^.*^^T^.^^^T^',
-    '^T..*T.^..T.*T.^',
+    '^^T^.*^^T^.^^.T^',
+    '^T..*T.^..T.*..^',
     'T.*..T..^T..T.^T',
-    '^..T..*.T.^..*.T',
-    'T*..^..T..*..T.^',
-    '^..~~~~.T.T..*.^',
-    'T.*~~~~~...T..^T',
-    '^T..~~~..*T.*..^',
-    'T..*..T.T.....^T',
-    '^.*T..*...T.^.*^',
-    '*.T.^~~~~~~~..T^',
-    '^^T..*T.^T.*.^^^',
+    '^..T..*.T.^....T',
+    'T*.............^',
+    '^..~.~~...T..*.^',
+    'T.*~.~~~......^T',
+    '^T...~~..*T....^',
+    'T..*..........^T',
+    '^.*T..*...T...*^',
+    '*.............T^',
+    '^^T..~~~~~~~.^^^',
   ],
   nodes: [
     { id: 'pass-2', kind: 'gate', cx: 2, cy: 10, levelId: null, name: 'ZUR ALMWIESE', gate: { world: 1, node: 'pass-1' } },

@@ -1,5 +1,6 @@
 // Alle Weltkarten und die Wege zwischen ihnen. Hier, damit `core/worldmap.ts` frei von Kartendaten bleibt.
-import type { WorldMap } from '../core/worldmap.ts';
+import type { SaveData } from '../core/save.ts';
+import type { MapNode, WorldMap } from '../core/worldmap.ts';
 import { WORLD1 } from './world1.ts';
 import { WORLD2 } from './world2.ts';
 
@@ -21,4 +22,19 @@ export function gateTarget(m: WorldMap, id: string): { map: WorldMap; node: stri
   if (!gate) return null;
   const map = WORLD_MAPS.find((w) => w.world === gate.world);
   return map && map.nodes.some((n) => n.id === gate.node) ? { map, node: gate.node } : null;
+}
+
+/** Ein Pass ist neu, solange noch kein Level seiner Zielkarte einen Eintrag hat: die Karte blinkt ihn dann an. Kein Pass: false. */
+export function gateIsNew(node: MapNode, save: SaveData): boolean {
+  if (node.kind !== 'gate' || !node.gate) return false;
+  const target = WORLD_MAPS.find((w) => w.world === node.gate!.world);
+  if (!target) return false;
+  return !target.nodes.some((n) => n.levelId !== null && save.levels[n.levelId] !== undefined);
+}
+
+/** Richtung des Pass-Pfeils: hinaus über den nächsten Kartenrand (links, rechts oder oben; unten gibt es keinen Pfeil). Gleichstand: links vor rechts vor oben. */
+export function gateArrow(m: WorldMap, node: MapNode): 'left' | 'right' | 'up' {
+  const left = node.cx, right = m.width - 1 - node.cx, up = node.cy;
+  if (left <= right && left <= up) return 'left';
+  return right <= up ? 'right' : 'up';
 }

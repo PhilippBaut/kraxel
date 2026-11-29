@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { BASE } from './palette.ts';
-import { buildMapSprites, FULL_TILES, MAP_SPRITE_NAMES, mapGround, mapTileFor } from './map-tiles.ts';
+import { buildMapSprites, FULL_TILES, gateSprite, MAP_SPRITE_NAMES, mapGround, mapTileFor } from './map-tiles.ts';
 import { WORLD_MAPS } from '../maps/index.ts';
 import { buildSprites } from './sprites.ts';
 
@@ -71,5 +71,16 @@ describe('Karten-Grafik', () => {
     for (const m of WORLD_MAPS) {
       for (const ch of new Set(m.tiles.join(''))) expect(() => mapTileFor(m.world, ch), `Welt ${m.world} "${ch}"`).not.toThrow();
     }
+  });
+});
+
+describe('Pass-Schild', () => {
+  it('gateSprite: rechts, links gespiegelt, oben eigenes Sprite', () => {
+    expect(gateSprite('right')).toEqual({ texture: 'mapGate', flipX: false });
+    expect(gateSprite('left')).toEqual({ texture: 'mapGate', flipX: true });
+    expect(gateSprite('up')).toEqual({ texture: 'mapGateUp', flipX: false });
+  });
+  it('mapGateUp unterscheidet sich von mapGate', () => {
+    expect(M.mapGateUp).not.toEqual(M.mapGate);
   });
 });

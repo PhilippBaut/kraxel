@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultSave, type LevelRecord, type SaveData } from '../core/save.ts';
 import { enterable, nodeOpen, openedBetween, validateMap, worldCleared } from '../core/worldmap.ts';
-import { gateTarget, mapForLevel, mapForNode, WORLD_MAPS } from './index.ts';
+import { gateArrow, gateIsNew, gateTarget, mapForLevel, mapForNode, WORLD_MAPS } from './index.ts';
 import { WORLD1 } from './world1.ts';
 import { WORLD2 } from './world2.ts';
 
@@ -113,5 +113,41 @@ describe('Karte 2', () => {
       }
     }
     expect(gates).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('Pass: neu und Pfeilrichtung', () => {
+  const g1 = WORLD1.nodes.find((n) => n.id === 'pass-1')!;
+  const g2 = WORLD2.nodes.find((n) => n.id === 'pass-2')!;
+  it('gateIsNew: wahr, solange kein Level der Zielkarte einen Eintrag hat', () => {
+    expect(gateIsNew(g1, normal('1-1', '1-2', '1-3', '1-4', '1-F'))).toBe(true);
+    expect(gateIsNew(g1, normal('1-1', '1-F', '2-1'))).toBe(false);
+    expect(gateIsNew(g1, save({ '2-3': {} }))).toBe(false); // auch ein Eintrag ohne Sieg (Game Over, Edelweiß) zählt
+  });
+  it('gateIsNew: pass-2 zeigt zurück auf Karte 1, die längst Einträge hat', () => {
+    expect(gateIsNew(g2, normal('1-1'))).toBe(false);
+    expect(gateIsNew(g2, defaultSave())).toBe(true);
+  });
+  it('gateIsNew: kein Pass ergibt falsch', () => {
+    expect(gateIsNew(WORLD1.nodes.find((n) => n.id === '1-1')!, defaultSave())).toBe(false);
+  });
+  it('gateArrow: der Pfeil zeigt vom Kartenrand hinaus', () => {
+    expect(gateArrow(WORLD2, g2)).toBe('left');
+    expect(gateArrow(WORLD1, g1)).toBe('up');
+  });
+  it('gateArrow: für jeden Pass der Karten wohldefiniert und zum Rand hin', () => {
+    for (const m of WORLD_MAPS) for (const n of m.nodes.filter((x) => x.kind === 'gate')) {
+      const a = gateArrow(m, n);
+      const dist = { left: n.cx, right: m.width - 1 - n.cx, up: n.cy }[a];
+      expect([n.id, dist <= 2]).toEqual([n.id, true]);
+    }
+  });
+});
+
+describe('Kartenkacheln unter Wegen', () => {
+  it('jede Wegzelle ist in tiles ein Grundboden (.)', () => {
+    const bad: string[] = [];
+    for (const m of WORLD_MAPS) for (const p of m.paths) for (const [x, y] of p.cells) if (m.tiles[y]![x] !== '.') bad.push(`Welt ${m.world} ${p.from}→${p.to} ${x},${y}:${m.tiles[y]![x]}`);
+    expect(bad).toEqual([]);
   });
 });

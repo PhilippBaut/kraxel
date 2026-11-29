@@ -12,5 +12,5 @@ world: 2
 ........................................................
 ............................##..........................
 ...P.....c............c.....##...S......c...c........Z..
-#####IIIIIIIIIIIIDDDDIIIIIIIIII###IIIIIIIIDDD###########
-#####IIIIIIIIIIIIWWWWIIIIIIIIII###IIIIIIIIWWW###########
+#####IIIIIIIII###DDDDIIIIIIIIII###IIIIIIIIDDD###########
+#####IIIIIIIII###WWWWIIIIIIIIII###IIIIIIIIWWW###########

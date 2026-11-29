@@ -9,7 +9,7 @@ export const MAP_SPRITE_NAMES = [
   'mapGrassA', 'mapGrassB', 'mapWater', 'mapPath', 'mapDots',
   'mapTree', 'mapHill', 'mapFlower',
   'mapNodeOpen', 'mapNodeLocked', 'mapNodeDone', 'mapMark', 'mapHut', 'mapFortress', 'mapSign',
-  'mapSnowA', 'mapSnowB', 'mapIce', 'mapFir', 'mapIceRock', 'mapCrystal', 'mapGate',
+  'mapSnowA', 'mapSnowB', 'mapIce', 'mapFir', 'mapIceRock', 'mapCrystal', 'mapGate', 'mapGateUp',
 ] as const;
 export type MapSpriteName = (typeof MAP_SPRITE_NAMES)[number];
 
@@ -216,7 +216,7 @@ function crystal(): PixelGrid {
   return g;
 }
 
-/** Pass: Wegweiser mit Pfeil nach rechts auf dem Brett (gesperrt grau getönt von der Szene). */
+/** Pass: Wegweiser mit Pfeil nach rechts (links: gespiegelt) auf dem Brett (gesperrt grau getönt von der Szene). */
 function gate(): PixelGrid {
   const g = grid(16, 16);
   rect(g, 7, 7, 8, 14, 'J'); rect(g, 8, 7, 8, 14, 'j');
@@ -228,6 +228,26 @@ function gate(): PixelGrid {
   put(g, [[9, 3], [9, 7], [10, 4], [10, 6], [11, 5]], 'A'); // Pfeilspitze
   put(g, [[2, 3], [2, 7]], 'k');
   return outline(g);
+}
+
+/** Pass mit Pfeil nach oben (Pass am oberen Kartenrand). */
+function gateUp(): PixelGrid {
+  const g = grid(16, 16);
+  rect(g, 7, 7, 8, 14, 'J'); rect(g, 8, 7, 8, 14, 'j');
+  rect(g, 1, 2, 12, 8, 'C');
+  rect(g, 1, 8, 12, 8, 'c');
+  put(g, [[13, 3], [13, 4], [13, 5], [13, 6], [13, 7], [14, 4], [14, 5], [14, 6]], 'C'); // Spitze
+  put(g, [[13, 8]], 'c');
+  rect(g, 6, 5, 6, 7, 'A'); // Pfeilschaft
+  put(g, [[6, 3], [5, 4], [6, 4], [7, 4], [4, 5], [8, 5]], 'A'); // Pfeilspitze
+  put(g, [[2, 3], [2, 7]], 'k');
+  return outline(g);
+}
+
+/** Textur und Spiegelung des Pass-Schilds für eine Pfeilrichtung (links ist das gespiegelte Rechts-Schild). */
+export function gateSprite(arrow: 'left' | 'right' | 'up'): { texture: MapSpriteName; flipX: boolean } {
+  if (arrow === 'up') return { texture: 'mapGateUp', flipX: false };
+  return { texture: 'mapGate', flipX: arrow === 'left' };
 }
 
 /** Alle Karten-Sprites; jeder Aufruf liefert frische Raster. */
@@ -243,6 +263,6 @@ export function buildMapSprites(): Record<MapSpriteName, PixelGrid> {
     mapMark: mark(), mapHut: hut(), mapFortress: fortress(), mapSign: sign(),
     mapSnowA: snow([[2, 5], [9, 11], [12, 3]], [[6, 2], [11, 13], [3, 12]]),
     mapSnowB: snow([[5, 3], [11, 8], [2, 12]], [[9, 5], [1, 9], [13, 14]]),
-    mapIce: ice(), mapFir: fir(), mapIceRock: iceRock(), mapCrystal: crystal(), mapGate: gate(),
+    mapIce: ice(), mapFir: fir(), mapIceRock: iceRock(), mapCrystal: crystal(), mapGate: gate(), mapGateUp: gateUp(),
   };
 }

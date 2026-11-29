@@ -10,13 +10,13 @@ import { newRun } from '../core/run.ts';
 import { loadSave, safeStorage, withLastNode, writeSave, type SaveData } from '../core/save.ts';
 import { enterable, nodeAtPoint, nodeEdelweiss, nodeById, nodeOpen, pathOpen, pickDirection, route, withoutOpened, worldCleared, type MapNode, type MapPath } from '../core/worldmap.ts';
 import { GLYPH_H } from '../gfx/font.ts';
-import { FULL_TILES, mapGround, mapTileFor } from '../gfx/map-tiles.ts';
+import { FULL_TILES, gateSprite, mapGround, mapTileFor } from '../gfx/map-tiles.ts';
 import { OutlinedText } from '../gfx/pixel-text.ts';
 import { crampName, helmName, type SpriteName } from '../gfx/sprites.ts';
 import type { Controls } from '../input/controls.ts';
 import { zoneAt } from '../input/touch.ts';
 import { LEVELS } from '../levels/index.ts';
-import { gateTarget, mapForNode } from '../maps/index.ts';
+import { gateArrow, gateIsNew, gateTarget, mapForNode } from '../maps/index.ts';
 import { WORLD1 } from '../maps/world1.ts';
 import { TEXT, worldClearText } from '../ui-text.ts';
 import type { WorldMap } from '../core/worldmap.ts';
@@ -34,7 +34,9 @@ const WALK_FRAME_TIME = 0.12;
 /** Kraxel steht mit den Füßen etwas unter der Punktmitte. */
 const FIGURE_DY = 5;
 /** Hintergrundfarbe hinter dem Seitenstreifen je Welt (Wiese, Schnee). */
-const SIDE_COLOR: Readonly<Record<number, string>> = { 1: '#5fd35a', 2: '#e6ecf5' };
+const SIDE_COLOR = { 1: '#5fd35a', 2: '#e6ecf5' } as const;
+/** Ein offener, noch unbenutzter Pass wippt gemächlich: alle `GATE_BOB_SECONDS` ein Pixel nach unten und wieder zurück. */
+const GATE_BOB_SECONDS = 0.5;
 /** So lange steht das Band „… WELT GESCHAFFT!“ nach dem ersten Sieg über die Festung (s); danach zeichnen sich die neuen Wege ein. */
 const BAND_SECONDS = 3;
 /** Das Band klappt in dieser Zeit (s) von der Mittellinie auf und am Ende wieder zu. */
@@ -88,6 +90,9 @@ export class MapScene extends Phaser.Scene {
   private side!: Phaser.GameObjects.TileSprite;
   private pathImages = new Map<MapPath, Phaser.GameObjects.Image[]>();
   private nodeImages = new Map<string, { img: Phaser.GameObjects.Image; mark: Phaser.GameObjects.Image | null }>();
+  /** Pässe, die gerade wippen (offen, Zielkarte ohne Eintrag); wird in `refresh` neu gefüllt, `update` legt nichts an. */
+  private bobbers: Array<{ img: Phaser.GameObjects.Image; y: number }> = [];
+  private bobClock = 0;
   private figure!: Phaser.GameObjects.Image;
   /** Kleines Kreuz über Kraxels Kopf, wenn er auf einem geschafften Level steht (er verdeckt ja das Punktbild). */
   private atMark!: Phaser.GameObjects.Image;
@@ -121,11 +126,14 @@ export class MapScene extends Phaser.Scene {
     this.leaving = false;
     this.pausing = false;
     this.faceLeft = false;
+    this.bobClock = 0;
 
     const known = wanted !== null && wanted !== undefined && this.map.nodes.some((n) => n.id === wanted);
     this.at = known && nodeOpen(this.map, wanted, this.save) ? wanted : this.map.start;
 
-    this.cameras.main.setBackgroundColor(SIDE_COLOR[this.map.world] ?? SIDE_COLOR[1]);
+    const sideColor = (SIDE_COLOR as Readonly<Record<number, string | undefined>>)[this.map.world];
+    if (sideColor === undefined) throw new Error(`Unbekannte Kartenwelt ${this.map.world}`);
+    this.cameras.main.setBackgroundColor(sideColor);
     this.side = this.add.tileSprite(0, 0, 4, 4, mapGround(this.map.world, false)).setOrigin(0);
     this.root = this.add.container(0, 0);
     this.buildMap();
@@ -156,6 +164,7 @@ export class MapScene extends Phaser.Scene {
 
   private buildMap(): void {
     const m = this.map;
+    this.pathImages.clear();
     const pathCells = new Set<string>();
     const nodeCells = new Set(m.nodes.map((n) => `${n.cx},${n.cy}`));
     for (const p of m.paths) for (const c of p.cells) pathCells.add(`${c[0]},${c[1]}`);
@@ -185,6 +194,7 @@ export class MapScene extends Phaser.Scene {
       this.pathImages.set(p, imgs);
     }
     this.nodeImages.clear();
+    this.bobbers.length = 0;
     for (const n of m.nodes) {
       const img = add(n.cx, n.cy, 'mapNodeOpen');
       const mark = n.kind === 'fortress' ? add(n.cx, n.cy, 'mapMark').setPosition(n.cx * TILE + 8, n.cy * TILE - 2) : null;
@@ -202,6 +212,7 @@ export class MapScene extends Phaser.Scene {
       else if (rev) upTo = Math.floor(rev.progress * imgs.length);
       imgs.forEach((img, i) => img.setTexture(i < upTo ? 'mapPath' : 'mapDots'));
     }
+    this.bobbers.length = 0;
     for (const n of this.map.nodes) this.styleNode(n);
   }
 
@@ -211,7 +222,10 @@ export class MapScene extends Phaser.Scene {
     const done = this.shown.levels[n.levelId ?? '']?.completed === true;
     if (n.kind === 'hut') img.setTexture('mapHut');
     else if (n.kind === 'teaser') img.setTexture('mapSign');
-    else if (n.kind === 'gate') img.setTexture('mapGate');
+    else if (n.kind === 'gate') {
+      const sp = gateSprite(gateArrow(this.map, n));
+      img.setTexture(sp.texture).setFlipX(sp.flipX);
+    }
     else if (n.kind === 'fortress') img.setTexture('mapFortress');
     else img.setTexture(!open ? 'mapNodeLocked' : done ? 'mapNodeDone' : 'mapNodeOpen');
     if (n.kind === 'fortress') {
@@ -219,6 +233,8 @@ export class MapScene extends Phaser.Scene {
       mark?.setVisible(open && done);
     }
     if (n.kind === 'teaser' || n.kind === 'gate') { if (open) img.clearTint(); else img.setTint(0x8a8aa0); }
+    img.y = n.cy * TILE;
+    if (n.kind === 'gate' && open && gateIsNew(n, this.save)) this.bobbers.push({ img, y: n.cy * TILE });
   }
 
   /** Band quer über die Karte; die Fanfare `goal` steht für die eigene Melodie, die mit der Musik kommt. */
@@ -319,6 +335,9 @@ export class MapScene extends Phaser.Scene {
     const dt = Math.min(delta, 100) / 1000;
     const f = this.controls.sample();
     const edges = this.dirs.step(f);
+    this.bobClock += dt;
+    const down = Math.floor(this.bobClock / GATE_BOB_SECONDS) % 2;
+    for (let i = 0; i < this.bobbers.length; i++) this.bobbers[i].img.y = this.bobbers[i].y + down;
 
     if (this.band) {
       this.stepBand(dt);

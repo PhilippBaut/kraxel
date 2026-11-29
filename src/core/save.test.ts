@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SAVE_KEY, SAVE_KEY_V1, defaultSave, loadSave, recordEdelweiss, recordResult, safeStorage, withLastNode, writeSave } from './save.ts';
+import { LEVEL_REVS, SAVE_KEY, SAVE_KEY_V1, defaultSave, loadSave, recordEdelweiss, recordResult, safeStorage, withLastNode, writeSave } from './save.ts';
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
 
@@ -190,5 +190,45 @@ describe('Speicherstand: Fassung von 1-F (levelRevs)', () => {
     expect(recordResult(d, '1-1', 50, [false, false, false]).data.levelRevs).toEqual({ '1-F': 1 });
     expect(recordEdelweiss(d, '1-1', [true, false, false]).levelRevs).toEqual({ '1-F': 1 });
     expect(withLastNode(d, '1-1').levelRevs).toEqual({ '1-F': 1 });
+  });
+});
+
+describe('Speicherstand: Versionsliste LEVEL_REVS', () => {
+  const rec = (bestTime: number | null) => ({ bestTime, edelweiss: [false, false, false], completed: true, exits: { normal: true, secret: false } });
+  const FAKE = { '1-F': 1, 'x-1': 2 } as const;
+  const stand = (extra: Record<string, unknown> = {}) => ({ ...defaultSave(), levels: { '1-1': rec(60), '1-F': rec(300), 'x-1': rec(7) }, levelRevs: { '1-F': 1 }, ...extra });
+  const laden = (d: unknown, revs?: Readonly<Record<string, number>>) => loadSave({ getItem: () => JSON.stringify(d), setItem: () => {} }, revs);
+
+  it('die Tabelle enthält vorerst nur 1-F', () => {
+    expect(LEVEL_REVS).toEqual({ '1-F': 1 });
+  });
+  it('ein alter x-1-Eintrag ohne Fassung geht verloren, alles andere bleibt', () => {
+    const d = laden(stand(), FAKE);
+    expect(Object.keys(d.levels).sort()).toEqual(['1-1', '1-F']);
+    expect(d.levelRevs).toEqual({ '1-F': 1, 'x-1': 2 });
+  });
+  it('ein x-1-Eintrag mit niedrigerer Fassung geht verloren', () => {
+    const d = laden(stand({ levelRevs: { '1-F': 1, 'x-1': 1 } }), FAKE);
+    expect(d.levels['x-1']).toBeUndefined();
+    expect(d.levels['1-F']).toEqual(rec(300));
+    expect(d.levelRevs).toEqual({ '1-F': 1, 'x-1': 2 });
+  });
+  it('ein x-1-Eintrag mit passender Fassung bleibt', () => {
+    const d = laden(stand({ levelRevs: { '1-F': 1, 'x-1': 2 } }), FAKE);
+    expect(d.levels['x-1']).toEqual(rec(7));
+  });
+  it('zweimal anwenden ändert nichts, auch über Speichern und Laden', () => {
+    const store = mem();
+    store.setItem(SAVE_KEY, JSON.stringify(stand()));
+    const a = loadSave(store, FAKE);
+    writeSave(store, a);
+    const b = loadSave(store, FAKE);
+    expect(b).toEqual(a);
+  });
+  it('lastNode auf einem verworfenen Level-Punkt bleibt stehen', () => {
+    expect(laden(stand({ lastNode: 'x-1' }), FAKE).lastNode).toBe('x-1');
+  });
+  it('ein verworfener Eintrag mit echtem 1-F lässt lastNode teaser zu pass-1 werden', () => {
+    expect(laden(stand({ lastNode: 'teaser' }), FAKE).lastNode).toBe('pass-1');
   });
 });
