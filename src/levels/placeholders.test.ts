@@ -1,5 +1,5 @@
-// Platzhalter-Level 2-3 bis 2-F: gültig, kurz, mit Eis, beim Gipfelkreuz endbar.
-// 2-1 und 2-2 sind inzwischen echte Level (eigene Tests in level-2-1.test.ts und level-2-2.test.ts).
+// Platzhalter-Level 2-4 und 2-F: gültig, kurz, mit Eis, beim Gipfelkreuz endbar.
+// 2-1, 2-2 und 2-3 sind inzwischen echte Level (eigene Tests in level-2-1.test.ts, level-2-2.test.ts und level-2-3.test.ts).
 import { describe, expect, it } from 'vitest';
 import { createGame, stepGame } from '../core/game.ts';
 import { STEP, TILE } from '../config.ts';
@@ -11,7 +11,7 @@ import { natuerlicherSpieler, runGame } from '../core/test-helpers.ts';
 import type { GameEvent, Held } from '../core/types.ts';
 import { LEVELS } from './index.ts';
 
-const IDS = ['2-3', '2-4', '2-F'];
+const IDS = ['2-4', '2-F'];
 const rows = (id: string) => LEVELS[id].split('\n').slice(LEVELS[id].split('\n').indexOf('---') + 1);
 
 describe('Platzhalter-Level', () => {
@@ -69,7 +69,7 @@ describe('Platzhalter-Level', () => {
         }
       }
     }
-    expect(n).toBe(36);
+    expect(n).toBe(24);
     expect(fehler).toEqual([]);
   });
 
@@ -80,8 +80,8 @@ describe('Platzhalter-Level', () => {
     return -1;
   };
 
-  it('wer beim Auftauchen der Kette am Bildrand loslässt, bleibt am Leben (2-3, 2-F)', () => {
-    for (const id of ['2-3', '2-F']) {
+  it('wer beim Auftauchen der Kette am Bildrand loslässt, bleibt am Leben (2-F)', () => {
+    for (const id of ['2-F']) {
       const kette = kettenStart(id);
       expect(kette, id).toBeGreaterThan(0);
       const g = createGame(parseLevel(id, LEVELS[id]));
