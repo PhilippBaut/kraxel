@@ -8,8 +8,9 @@ import { DEFAULT_TUNING } from './tuning.ts';
 import type { Tuning } from './tuning.ts';
 import type { Body, GameEvent } from './types.ts';
 
-/** `idle`: hängt, `warn`: Staub und Rumpeln (`t` zählt die Zeit), `fall`: fällt, `gone`: zerplatzt (bis zum Respawn). */
-export interface FallingRock { cx: number; cy: number; state: 'idle' | 'warn' | 'fall' | 'gone'; t: number; body: Body }
+/** `dynamic`: von einem Boss ausgelöster Zapfen (`addIcicle`); er fehlt nach dem Respawn, weil `createRocks` nur die `R` des Levels kennt.
+ *  `idle`: hängt, `warn`: Staub und Rumpeln (`t` zählt die Zeit), `fall`: fällt, `gone`: zerplatzt (bis zum Respawn). */
+export interface FallingRock { cx: number; cy: number; state: 'idle' | 'warn' | 'fall' | 'gone'; t: number; body: Body; dynamic: boolean }
 
 /** Kraxel löst aus, wenn seine Mitte waagerecht höchstens so weit (in Kacheln) von der Brockenmitte entfernt ist. */
 export const ROCK_TRIGGER_TILES = 1.5;
@@ -23,9 +24,23 @@ export function createRocks(spawns: readonly EntitySpawn[]): FallingRock[] {
   return spawns
     .filter((sp) => sp.kind === 'fallingRock')
     .map((sp) => ({
-      cx: sp.cx, cy: sp.cy, state: 'idle', t: 0,
+      cx: sp.cx, cy: sp.cy, state: 'idle', t: 0, dynamic: false,
       body: { x: sp.cx * TILE + (TILE - ROCK_SIZE) / 2, y: sp.cy * TILE, w: ROCK_SIZE, h: ROCK_SIZE, vx: 0, vy: 0 },
     }));
+}
+
+/** Ein Zapfen, den ein Boss auslöst: Er hängt in Spalte `cx` unter der Decke (Zelle `cy`) und warnt sofort (`rockWarn`), dann fällt er wie ein `R`-Brocken. */
+export function addIcicle(s: GameState, cx: number, cy: number): GameEvent {
+  s.rocks.push({
+    cx, cy, state: 'warn', t: 0, dynamic: true,
+    body: { x: cx * TILE + (TILE - ROCK_SIZE) / 2, y: cy * TILE, w: ROCK_SIZE, h: ROCK_SIZE, vx: 0, vy: 0 },
+  });
+  return { type: 'rockWarn', cx, cy };
+}
+
+/** Räumt alle noch hängenden oder fallenden Boss-Zapfen weg (nach dem Sieg), ohne Ereignis. */
+export function clearDynamicIcicles(s: GameState): void {
+  for (const r of s.rocks) if (r.dynamic) r.state = 'gone';
 }
 
 /** Steht Kraxel unter dem Brocken, nah genug, und liegt dazwischen nichts Festes? */

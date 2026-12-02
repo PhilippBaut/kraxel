@@ -46,6 +46,8 @@ const CRATE_CHARS: Record<string, CrateContent> = {
   /** T: Helm, wenn Kraxel keinen trägt (entscheidet `openCrate`), sonst Steigeisen. */
   T: { kind: 'item', item: 'crampons' }, V: { kind: 'crystal' },
 };
+/** `EntitySpawn.index` des Frostbocks `Y`; der Murmelkönig `X` hat 0. */
+export const BOSS_FROSTBOCK = 1;
 const SPAWN_CHARS: Record<string, { kind: SpawnKind; index: number }> = {
   c: { kind: 'crystal', index: 0 }, '1': { kind: 'edelweiss', index: 0 }, '2': { kind: 'edelweiss', index: 1 },
   '3': { kind: 'edelweiss', index: 2 }, k: { kind: 'beetle', index: 0 }, s: { kind: 'snail', index: 0 },
@@ -57,6 +59,8 @@ const SPAWN_CHARS: Record<string, { kind: SpawnKind; index: number }> = {
   R: { kind: 'fallingRock', index: 0 },
   /** X: Murmelkönig Grummel. Die Zelle ist die unten links des 2×2-Körpers (er belegt diese Zelle, die rechts daneben und die beiden darüber). */
   X: { kind: 'boss', index: 0 },
+  /** Y: Frostbock Ferdl, gleiche Zelle und Prüfung wie X (`index` 1 wählt die Art `frostbock`). */
+  Y: { kind: 'boss', index: BOSS_FROSTBOCK },
 };
 /** Breite der Arena in Kacheln. */
 export const ARENA_WIDTH = 16;
@@ -205,23 +209,26 @@ function thinIceProblems(l: LevelData, g: TileGrid): string[] {
 function arenaProblems(l: LevelData, g: TileGrid, bosses: EntitySpawn[]): string[] {
   const out: string[] = [];
   const a = l.arena;
-  if (bosses.length > 1) out.push(`Der Murmelkönig X darf höchstens einmal vorkommen, gefunden: ${bosses.length}.`);
+  const frost = bosses.some((b) => b.index === BOSS_FROSTBOCK);
+  const name = frost ? 'Der Frostbock Y' : 'Der Murmelkönig X';
+  if (frost && bosses.some((b) => b.index !== BOSS_FROSTBOCK)) out.push('Murmelkönig X und Frostbock Y dürfen nicht zusammen vorkommen: es gibt nur einen Boss je Level.');
+  if (bosses.length > 1) out.push(`${name} darf höchstens einmal vorkommen, gefunden: ${bosses.length}.`);
   if (!a) {
-    if (bosses.length > 0) out.push('Der Murmelkönig X braucht die Kopfzeile arena: x0 x1.');
+    if (bosses.length > 0) out.push(`${name} braucht die Kopfzeile arena: x0 x1.`);
     return out;
   }
   if (a.x1 - a.x0 + 1 !== ARENA_WIDTH) out.push(`arena ${a.x0} ${a.x1} muss genau ${ARENA_WIDTH} Kacheln breit sein.`);
   if (a.x0 < 1 || a.x1 >= l.width) out.push(`arena ${a.x0} ${a.x1} liegt nicht im Level (Spalte 1 bis ${l.width - 1}; links bleibt Platz für die Tür).`);
-  if (bosses.length === 0) out.push('Die arena braucht den Murmelkönig X.');
+  if (bosses.length === 0) out.push('Die arena braucht den Murmelkönig X oder den Frostbock Y.');
   if (l.startCount > 0 && l.start.cx >= a.x0) out.push(`Der Start P bei ${l.start.cx},${l.start.cy} muss links der Arena liegen (vor Spalte ${a.x0}).`);
   for (const z of l.spawns) {
     if (z.kind === 'checkpoint' && z.cx >= a.x0) out.push(`Das Steinmännchen S bei ${z.cx},${z.cy} muss links der Arena liegen (vor Spalte ${a.x0}).`);
-    if (z.kind === 'goal' && bosses.length > 0) out.push(`Das Gipfelkreuz Z bei ${z.cx},${z.cy} darf mit dem Murmelkönig X nicht vorkommen: das Kreuz erscheint nach dem Sieg.`);
+    if (z.kind === 'goal' && bosses.length > 0) out.push(`Das Gipfelkreuz Z bei ${z.cx},${z.cy} darf mit ${name.replace('Der ', 'dem ')} nicht vorkommen: das Kreuz erscheint nach dem Sieg.`);
   }
   for (const b of bosses) {
-    if (b.cx < a.x0 || b.cx + 1 > a.x1) out.push(`Der Murmelkönig X bei ${b.cx},${b.cy} liegt nicht in der Arena.`);
+    if (b.cx < a.x0 || b.cx + 1 > a.x1) out.push(`${name} bei ${b.cx},${b.cy} liegt nicht in der Arena.`);
     const free = [[b.cx, b.cy], [b.cx + 1, b.cy], [b.cx, b.cy - 1], [b.cx + 1, b.cy - 1]].every(([x, y]) => !g.isSolid(x!, y!));
-    if (!free) out.push(`Der Murmelkönig X bei ${b.cx},${b.cy} braucht 2×2 freie Zellen.`);
+    if (!free) out.push(`${name} bei ${b.cx},${b.cy} braucht 2×2 freie Zellen.`);
     // Über dem Boden brauchen Sprung und Gipfelkreuz (5 Kacheln hoch) Platz, quer über die ganze Arena.
     for (let cy = b.cy - (ARENA_HEADROOM - 1); cy <= b.cy; cy++) {
       const blocked = cy < 0 || Array.from({ length: a.x1 - a.x0 + 1 }, (_, i) => a.x0 + i).some((cx) => g.isSolid(cx, cy));
@@ -230,7 +237,7 @@ function arenaProblems(l: LevelData, g: TileGrid, bosses: EntitySpawn[]): string
         break;
       }
     }
-    if (!g.isSolid(b.cx, b.cy + 1) || !g.isSolid(b.cx + 1, b.cy + 1)) out.push(`Der Murmelkönig X bei ${b.cx},${b.cy} braucht festen Boden unter beiden Zellen.`);
+    if (!g.isSolid(b.cx, b.cy + 1) || !g.isSolid(b.cx + 1, b.cy + 1)) out.push(`${name} bei ${b.cx},${b.cy} braucht festen Boden unter beiden Zellen.`);
     // Arenaboden: unter allen 16 Spalten fest und eben (gleiche Bodenreihe), sonst fällt er in `pop` ins Leere.
     const floor = b.cy + 1;
     for (let cx = a.x0; cx <= a.x1; cx++) {

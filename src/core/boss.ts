@@ -1,18 +1,23 @@
-// Murmelkönig Grummel: der Mittelboss in der Arena. Kein Phaser, kein DOM.
+// Bosse in der Arena: Murmelkönig Grummel (hier) und Frostbock Ferdl (`frostbock.ts`, gleiche Arena, Tür, Blitz, Liegen und Gipfelkreuz). Kein Phaser, kein DOM.
 import { TILE } from '../config.ts';
 import { moveBody, overlaps } from './collide.ts';
 import { damagePlayer } from './game.ts';
 import type { GameState } from './game.ts';
+import { FROST_STUN, stepFrostbock } from './frostbock.ts';
+import { BOSS_FROSTBOCK } from './level.ts';
 import type { EntitySpawn } from './level.ts';
+import { clearDynamicIcicles } from './rockfall.ts';
 import { DEFAULT_TUNING } from './tuning.ts';
 import type { Tuning } from './tuning.ts';
 import { Cell } from './types.ts';
 import type { Body, GameEvent } from './types.ts';
 
-/** Warten, Eingraben, Hügel (Erdhügel läuft zu Kraxel), Beben an der Stelle, Herausspringen, Benommen (verwundbar), Steinwurf, besiegt. */
-export type BossPhase = 'wait' | 'dig' | 'mound' | 'tremble' | 'pop' | 'stunned' | 'throw' | 'defeated';
-/** `t`: Zeit in der Phase. `moundX`: Mitte des Hügels (px). `invuln`: Schonzeit nach einem Treffer. `flash`: Restzeit des weißen Trefferblitzes (s), unabhängig von der Schonzeit. `throwsLeft`: noch nicht geworfene Steine. `floorY`: Unterkante des Körpers am Boden. */
-export interface BossState { phase: BossPhase; t: number; hits: number; body: Body; moundX: number; invuln: number; flash: number; throwsLeft: number; rocks: Body[]; floorY: number }
+/** Murmelkönig: Warten, Eingraben, Hügel (Erdhügel läuft zu Kraxel), Beben an der Stelle, Herausspringen, Benommen (verwundbar), Steinwurf.
+ *  Frostbock: `paw` Scharren, `charge` Ansturm, `dazed` Benommen (verwundbar), `turn` Umdrehen. Beide: `defeated` besiegt. */
+export type BossPhase = 'wait' | 'dig' | 'mound' | 'tremble' | 'pop' | 'stunned' | 'throw' | 'paw' | 'charge' | 'dazed' | 'turn' | 'defeated';
+export type BossKind = 'murmel' | 'frostbock';
+/** `kind`: welcher Boss. `dir`: Blickrichtung des Frostbocks (1 rechts, -1 links; im Ansturm die Laufrichtung). `bumps`: wie oft er gegen die Wand geprallt ist (Saat der Aufprall-Zapfen). `t`: Zeit in der Phase. `moundX`: Mitte des Hügels (px). `invuln`: Schonzeit nach einem Treffer. `flash`: Restzeit des weißen Trefferblitzes (s), unabhängig von der Schonzeit. `throwsLeft`: noch nicht geworfene Steine. `floorY`: Unterkante des Körpers am Boden. */
+export interface BossState { kind: BossKind; dir: 1 | -1; bumps: number; phase: BossPhase; t: number; hits: number; body: Body; moundX: number; invuln: number; flash: number; throwsLeft: number; rocks: Body[]; floorY: number }
 
 export const BOSS_SIZE = 32;
 export const BOSS_HITS = 3;
@@ -45,11 +50,13 @@ const STONE_FLIGHT = 0.7;
 const STOMP_TOLERANCE = 4;
 const EPS = 1e-9;
 
-/** `sp.cx, sp.cy`: Zelle unten links des 2×2-Körpers. */
+/** `sp.cx, sp.cy`: Zelle unten links des 2×2-Körpers. `sp.index` entscheidet die Art (`BOSS_FROSTBOCK`, sonst Murmelkönig). */
 export function createBoss(sp: EntitySpawn): BossState {
   const floorY = (sp.cy + 1) * TILE;
+  const frost = sp.index === BOSS_FROSTBOCK;
   return {
-    phase: 'wait', t: 0, hits: 0, invuln: 0, flash: 0, throwsLeft: 0, rocks: [], floorY,
+    kind: frost ? 'frostbock' : 'murmel', dir: -1, bumps: 0,
+    phase: frost ? 'paw' : 'wait', t: 0, hits: 0, invuln: 0, flash: 0, throwsLeft: 0, rocks: [], floorY,
     body: { x: sp.cx * TILE, y: floorY - BOSS_SIZE, w: BOSS_SIZE, h: BOSS_SIZE, vx: 0, vy: 0 },
     moundX: sp.cx * TILE + BOSS_SIZE / 2,
   };
@@ -78,7 +85,7 @@ export function stepArena(s: GameState): GameEvent[] {
   return [{ type: 'arenaClose' }];
 }
 
-function hurt(s: GameState, t: Tuning): GameEvent[] {
+export function hurt(s: GameState, t: Tuning): GameEvent[] {
   return s.player.invuln > 0 ? [] : damagePlayer(s, t);
 }
 
@@ -109,17 +116,18 @@ function stepStones(s: GameState, b: BossState, dt: number, t: Tuning): GameEven
   return events;
 }
 
-/** Ein Schritt: Phasenfolge, Steine, Berührung mit Kraxel. Läuft erst, wenn die Arenatür zu ist. */
+/** Ein Schritt: Phasenfolge, Steine, Berührung mit Kraxel. Läuft erst, wenn die Arenatür zu ist. Der Frostbock hat seine Phasen in `stepFrostbock`. */
 export function stepBoss(s: GameState, dt: number, t: Tuning = DEFAULT_TUNING, jumpHeld = false): GameEvent[] {
   const b = s.boss;
   if (!b || !s.arena?.closed) return [];
+  if (b.kind === 'frostbock') return stepFrostbock(s, dt, t, jumpHeld);
   const events: GameEvent[] = [];
   b.invuln = Math.max(0, b.invuln - dt);
   b.flash = Math.max(0, b.flash - dt);
   events.push(...stepStones(s, b, dt, t));
   if (s.phase !== 'playing') return events;
   stepPhase(s, b, s.arena, dt, events);
-  if (s.phase === 'playing') events.push(...touch(s, b, t, jumpHeld));
+  if (s.phase === 'playing') events.push(...bossTouch(s, b, t, jumpHeld));
   return events;
 }
 
@@ -196,12 +204,13 @@ function stepPhase(s: GameState, b: BossState, a: { x0: number; x1: number }, dt
   }
 }
 
-/** Berührung: In Benommen zählt Draufspringen oder Stampfen als Treffer (Stampfregel wie beim Käfer; auch mit Enzian, der nur den Schaden abfängt). Sonst kostet sie Kraxel einen Treffer. */
-function touch(s: GameState, b: BossState, t: Tuning, jumpHeld: boolean): GameEvent[] {
+/** Berührung (beide Bosse): In Benommen (`stunned`, beim Frostbock `dazed`) zählt Draufspringen oder Stampfen als Treffer (Stampfregel wie beim Käfer; auch mit Enzian, der nur den Schaden abfängt). Sonst kostet sie Kraxel einen Treffer, auch Draufspringen (ohne Abprall). */
+export function bossTouch(s: GameState, b: BossState, t: Tuning, jumpHeld: boolean): GameEvent[] {
   const p = s.player, pb = p.body;
   if (!bossHittable(b) || p.mode === 'dead' || !overlaps(pb, b.body)) return [];
   if (b.phase === 'throw' && b.t < BOSS_THROW_GRACE - EPS) return []; // Schonfrist am Wurfbeginn
-  if (b.phase !== 'stunned') return hurt(s, t); // der Enzian schützt hier über damagePlayer
+  const frost = b.kind === 'frostbock';
+  if (b.phase !== (frost ? 'dazed' : 'stunned')) return hurt(s, t); // der Enzian schützt hier über damagePlayer
   const pound = p.mode === 'pound';
   const stomp = pb.vy > 0 && s.playerPrevBottom <= b.body.y + STOMP_TOLERANCE;
   if (!pound && !stomp) return []; // Seitenberührung ist harmlos
@@ -214,13 +223,14 @@ function touch(s: GameState, b: BossState, t: Tuning, jumpHeld: boolean): GameEv
   }
   if (b.invuln > 0) return events; // Schonzeit: kein zweiter Treffer
   b.hits += 1;
-  b.invuln = Math.max(BOSS_INVULN, BOSS_STUN_TIME - b.t); // er blinkt bis zum Ende der Benommenheit: ein Treffer je Benommenheit
+  b.invuln = Math.max(BOSS_INVULN, (frost ? FROST_STUN : BOSS_STUN_TIME) - b.t); // er blinkt bis zum Ende der Benommenheit: ein Treffer je Benommenheit
   b.flash = BOSS_FLASH;
   events.push({ type: 'bossHit', hits: b.hits });
   if (b.hits >= BOSS_HITS) {
     b.phase = 'defeated';
     b.t = 0; // ab jetzt zählt die Liegezeit bis zum Gipfelkreuz
     b.rocks = [];
+    clearDynamicIcicles(s); // die Aufprall-Zapfen des Frostbocks fallen nach dem Sieg nicht mehr
     events.push({ type: 'bossDefeated' });
   }
   return events;

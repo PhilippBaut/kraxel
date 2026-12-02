@@ -287,3 +287,37 @@ describe('Arena und Steinschlag: strengere Prüfung', () => {
     expect(check(set(oben, 0, 8, 'R')).join('|')).not.toMatch(/Brocken/);
   });
 });
+
+describe('Frostbock Y: Prüfung wie beim Murmelkönig', () => {
+  const ROWS = [
+    '####################',
+    ...Array(9).fill('#.................##'),
+    '#P............Y...##',
+    '####################',
+  ];
+  const text = (rows: string[], header = ['arena: 2 17']) => ['name: t', 'world: 2', ...header, '---', ...rows].join('\n');
+  const check = (rows: string[], header?: string[]) => validateLevel(parseLevel('t', text(rows, header)), { requireEdelweiss: false, requireGoal: true });
+  const set = (rows: string[], cy: number, cx: number, ch: string) => rows.map((r, i) => (i === cy ? r.slice(0, cx) + ch + r.slice(cx + 1) : r));
+
+  it('Y in einer Arena ist gültig und erzeugt einen Boss der Art Frostbock', () => {
+    expect(check(ROWS)).toEqual([]);
+    const l = parseLevel('t', text(ROWS));
+    expect(l.spawns.filter((s) => s.kind === 'boss')).toEqual([{ kind: 'boss', cx: 14, cy: 10, index: 1 }]);
+  });
+  it('X und Y zusammen sind ungültig', () => {
+    expect(check(set(ROWS, 10, 6, 'X')).join('|')).toMatch(/nicht zusammen/);
+  });
+  it('zwei Y sind ungültig', () => {
+    expect(check(set(ROWS, 10, 6, 'Y')).join('|')).toMatch(/Frostbock Y darf höchstens einmal/);
+  });
+  it('Y ohne Arena ist ungültig', () => {
+    expect(check(ROWS, []).join('|')).toMatch(/Frostbock Y braucht die Kopfzeile arena/);
+  });
+  it('Z mit Y ist ungültig', () => {
+    expect(check(set(ROWS, 10, 5, 'Z')).join('|')).toMatch(/Gipfelkreuz Z.*Frostbock Y/);
+  });
+  it('Y braucht Platz und Boden wie X', () => {
+    expect(check(set(ROWS, 9, 14, '#')).join('|')).toMatch(/Frostbock Y bei 14,10 braucht 2×2/);
+    expect(check(set(ROWS, 11, 14, '.')).join('|')).toMatch(/Frostbock Y/);
+  });
+});

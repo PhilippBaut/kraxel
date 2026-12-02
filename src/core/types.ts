@@ -29,6 +29,7 @@ export type GameEvent =
   | { type: 'stomp'; x: number; y: number } | { type: 'enemyDefeated'; x: number; y: number } | { type: 'penguinSlide'; x: number; y: number }
   | { type: 'shoot' } | { type: 'pebblePop'; x: number; y: number }
   | { type: 'arenaClose' } | { type: 'bossDig' } | { type: 'bossPop' } | { type: 'bossHit'; hits: number } | { type: 'bossDefeated' } | { type: 'bossThrow' }
+  | { type: 'bossCharge'; dir: 1 | -1 } | { type: 'bossBump'; dir: 1 | -1 }
   | { type: 'enzianStart' } | { type: 'enzianEnd' }
   | { type: 'hurt' } | { type: 'death' } | { type: 'respawn' } | { type: 'gameOver' }
   | { type: 'checkpoint'; index: number } | { type: 'edelweiss'; index: number }
