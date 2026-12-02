@@ -16,6 +16,8 @@ import { worldLook, type WorldLook } from '../gfx/world-keys.ts';
 import { Cell } from '../core/types.ts';
 import type { GameEvent } from '../core/types.ts';
 import { playerFlipX, playerFrame } from './player-frame.ts';
+import { frostbockFrame } from './boss-frame.ts';
+import { syncLength } from './list-sync.ts';
 
 export { playerFrame } from './player-frame.ts';
 
@@ -53,6 +55,8 @@ const BOSS_BLINK = 0.8;
 const DOOR_DROP = 0.25;
 /** Erdstaub am Hügel: alle MOUND_DUST s (beim Beben alle TREMBLE_DUST s) ein Korn. */
 const MOUND_DUST = 0.06, TREMBLE_DUST = 0.03;
+/** Frostbock im Ansturm: alle CHARGE_DUST s ein Eiskorn hinter den Hufen. */
+const CHARGE_DUST = 0.04;
 /** Steine drehen sich (Spiegelungen) so oft pro Sekunde; Sternchen wechseln und wippen. */
 const STONE_SPIN = 16, STAR_FLIP = 6, STAR_BOB = 8;
 /** Enzian: Kraxel flackert golden (Takt in s), glitzert alle SPARK_EVERY s und blinkt in den letzten WARN s heller/normal. */
@@ -132,6 +136,7 @@ export class WorldView {
   private doorImgs: Image[] = [];
   private doorAt = -Infinity;
   private moundDustAt = -Infinity;
+  private chargeDustAt = -Infinity;
   private grid: TileGrid;
   private lastTime = -1;
 
@@ -211,7 +216,7 @@ export class WorldView {
       this.doorImgs.push(this.scene.add.image((s.arena.x0 - 1) * TILE, cy * TILE, 'arenaDoor').setOrigin(0).setDepth(DEPTH.door).setVisible(false));
     }
     if (!s.boss) return;
-    this.bossImg = this.scene.add.image(0, 0, 'bossStand').setOrigin(0.5, 1).setDepth(DEPTH.enemy);
+    this.bossImg = this.scene.add.image(0, 0, s.boss.kind === 'frostbock' ? 'frostPaw1' : 'bossStand').setOrigin(0.5, 1).setDepth(DEPTH.enemy);
     this.moundImg = this.scene.add.image(0, 0, 'bossMound').setOrigin(0.5, 1).setDepth(DEPTH.enemy).setVisible(false);
     this.starsImg = this.scene.add.image(0, 0, 'bossStars').setOrigin(0.5, 1).setDepth(DEPTH.stars).setVisible(false);
     this.summitImg = this.scene.add.image(0, 0, 'cross').setOrigin(0, 1).setDepth(DEPTH.marker).setVisible(false);
@@ -266,6 +271,14 @@ export class WorldView {
           const cam = this.scene.cameras.main;
           cam.shake(SHAKE_MS, new Phaser.Math.Vector2(0, SHAKE_PX / cam.height));
           this.burstDust(this.moundImg?.x ?? 0, this.moundImg?.y ?? 0, 12, now);
+          break;
+        }
+        case 'bossCharge': this.burstDust(this.bossImg?.x ?? 0, this.bossImg?.y ?? 0, 6, now, this.look.dust); break;
+        case 'bossBump': {
+          // Aufprall an der Wand: kurzes seitliches Wackeln und Eisstaub an der Stirn
+          const cam = this.scene.cameras.main, b = this.bossImg;
+          cam.shake(SHAKE_MS * 1.5, new Phaser.Math.Vector2(SHAKE_PX / cam.width, 0));
+          if (b) this.burstDust(b.x + e.dir * 14, b.y - 6, 12, now, this.look.dust);
           break;
         }
         case 'bossHit': case 'bossDefeated': {
@@ -345,6 +358,14 @@ export class WorldView {
 
   /** Brocken: hängend, zitternd (Warnung, dazu Staub), fallend oder weg. */
   private syncRocks(s: GameState, time: number, dt: number): void {
+    // Boss-Zapfen kommen erst im Kampf dazu (`addIcicle`): Bilder nachziehen, nur wenn die Liste länger wurde.
+    if (this.rocks.length !== s.rocks.length) {
+      syncLength(this.rocks, s.rocks.length, (i) => {
+        const b = s.rocks[i]!.body;
+        return this.scene.add.image(b.x + this.look.rockDx, b.y, this.look.hazard.rock).setOrigin(0).setDepth(DEPTH.enemy);
+      }, (img) => img.destroy());
+      syncLength(this.rockDustAt, s.rocks.length, () => -Infinity);
+    }
     s.rocks.forEach((r, i) => {
       const img = this.rocks[i];
       if (!img) return;
@@ -402,8 +423,10 @@ export class WorldView {
     }
 
     // Murmelkönig selbst
+    const frost = b.kind === 'frostbock';
     let frame = 'bossStand';
-    if (b.phase === 'dig') frame = b.t < DIG_SWITCH ? 'bossDig1' : 'bossDig2';
+    if (frost) frame = frostbockFrame(b.phase, time);
+    else if (b.phase === 'dig') frame = b.t < DIG_SWITCH ? 'bossDig1' : 'bossDig2';
     else if (b.phase === 'pop') frame = 'bossPop';
     else if (b.phase === 'stunned') frame = 'bossStun';
     else if (b.phase === 'throw') frame = 'bossThrow';
@@ -413,14 +436,23 @@ export class WorldView {
     if (b.phase === 'defeated') shown = b.t < BOSS_LIE && (b.t < BOSS_BLINK || Math.floor(b.t * 14) % 2 === 0);
     else if (b.invuln > 0 && !flash) shown = shown && Math.floor(b.invuln * 15) % 2 === 0;
     img.setVisible(shown).setTexture(frame).setPosition(cx, feetY)
-      .setFlipX(b.phase === 'throw' && s.player.body.x + s.player.body.w / 2 < cx);
+      .setFlipX(frost ? b.dir === -1 : b.phase === 'throw' && s.player.body.x + s.player.body.w / 2 < cx);
+    // Ansturm: Eisstaub hinter den Hufen
+    if (frost && b.phase === 'charge' && time - this.chargeDustAt >= CHARGE_DUST) {
+      this.chargeDustAt = time;
+      this.burstDust(cx - b.dir * 12, feetY, 1, time, this.look.dust);
+    }
     if (flash) img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     else img.clearTint();
 
     // Sternchen über dem Kopf, solange er benommen ist
-    const dazed = b.phase === 'stunned';
+    const dazed = b.phase === 'stunned' || b.phase === 'dazed';
     stars.setVisible(dazed);
-    if (dazed) stars.setPosition(cx, feetY - body.h + 5 + Math.round(Math.sin(time * STAR_BOB))).setFlipX(Math.floor(time * STAR_FLIP) % 2 === 1);
+    if (dazed) {
+      // Murmelkönig: über der Mitte. Frostbock: über dem gesenkten Kopf (rechts im Bild, gespiegelt nach `dir`), oberhalb der Hörner.
+      const sx = frost ? cx + b.dir * 6 : cx, sy = frost ? feetY - 24 : feetY - body.h + 5;
+      stars.setPosition(sx, sy + Math.round(Math.sin(time * STAR_BOB))).setFlipX(Math.floor(time * STAR_FLIP) % 2 === 1);
+    }
 
     // Wurfsteine
     for (let i = 0; i < b.rocks.length; i++) {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { BASE } from './palette.ts';
-import { buildSprites, KRAXEL_FRAMES, BOSS_FRAMES, helmName, crampName, platformSprite } from './sprites.ts';
+import { buildSprites, KRAXEL_FRAMES, BOSS_FRAMES, FROST_FRAMES, helmName, crampName, platformSprite } from './sprites.ts';
 
 const S = buildSprites();
 const text = (name: string) => S[name].map((r) => r.join(''));
@@ -188,6 +188,18 @@ describe('Murmelkönig und Arena', () => {
       const last = rows.map((r) => /[^.o]/.test(r)).lastIndexOf(true);
       expect(last, f).toBe(30);
     }
+  });
+  it('Frostbock-Bilder: 32×32, nur Palettenzeichen, verschieden, Unterkante in Reihe 30, Eishorn-Farbe', () => {
+    expect([...FROST_FRAMES].sort()).toEqual(['frostCharge1', 'frostCharge2', 'frostDazed', 'frostDown', 'frostPaw1', 'frostPaw2', 'frostTurn']);
+    for (const f of FROST_FRAMES) {
+      expect(dim(f), f).toEqual([32, 32]);
+      const rows = text(f);
+      expect(rows.map((r) => /[^.o]/.test(r)).lastIndexOf(true), f).toBe(30);
+      for (const ch of rows.join('')) expect(ch === '.' || ch in BASE, `${f}: ${ch}`).toBe(true);
+    }
+    expect(new Set(FROST_FRAMES.map((f) => text(f).join('\n'))).size).toBe(FROST_FRAMES.length);
+    for (const f of FROST_FRAMES) expect(text(f).join(''), f).toMatch(/X/); // Eiszapfen-Hörner
+    for (const f of FROST_FRAMES) expect(text(f).join('\n'), f).not.toBe(text('bossStand').join('\n'));
   });
   it('Hügel, Stein, Sterne und Tür haben ihre Größen', () => {
     expect(dim('bossMound')).toEqual([10, 24]);

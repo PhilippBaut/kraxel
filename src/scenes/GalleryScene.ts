@@ -108,7 +108,11 @@ export class GalleryScene extends Phaser.Scene {
     const burgY = iceY + ice.displayHeight + 4;
     const burg = this.strip(PAD, burgY, 'tiles-burg', 0);
     new PixelText(this, PAD + burg.displayWidth + 6, burgY + 12, 'BURG', 'dark');
-    return burgY + burg.displayHeight;
+    // Eisburg (Welt 2): dieselben Kanten in eisblauem Stein.
+    const iceBurgY = burgY + burg.displayHeight + 4;
+    const iceBurg = this.strip(PAD, iceBurgY, 'tiles-burg-w2', 0);
+    new PixelText(this, PAD + iceBurg.displayWidth + 6, iceBurgY + 12, 'EISBURG', 'dark');
+    return iceBurgY + iceBurg.displayHeight;
   }
 
   /** Alle Glyphen dunkel auf hell, alle Texte aus ui-text weiß auf dunkel. */

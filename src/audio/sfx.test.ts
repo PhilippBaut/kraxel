@@ -136,6 +136,16 @@ describe('Boss-Klänge', () => {
   });
 });
 
+describe('Frostbock-Klänge', () => {
+  it('Ansturm und Aufprall haben je einen eigenen Klang, eingetragen in EVENT_SOUND', () => {
+    expect(EVENT_SOUND.bossCharge).toBe('bossCharge');
+    expect(EVENT_SOUND.bossBump).toBe('bossBump');
+    expect(SOUND_DEFS.bossCharge).not.toEqual(SOUND_DEFS.bossBump);
+    for (const n of ['bossCharge', 'bossBump'] as const) expect(SOUND_DEFS[n].notes.length).toBeGreaterThan(0);
+    expect(soundsForEvents([{ type: 'bossCharge', dir: 1 }, { type: 'bossBump', dir: -1 }])).toEqual(['bossCharge', 'bossBump']);
+  });
+});
+
 describe('soundsForEvents nach Welt', () => {
   const warn: GameEvent = { type: 'rockWarn', cx: 1, cy: 1 };
   const brk: GameEvent = { type: 'rockBreak', cx: 1, cy: 1 };

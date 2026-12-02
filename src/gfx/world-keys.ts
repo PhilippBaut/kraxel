@@ -7,10 +7,13 @@ export type BgLayer = 'sky' | 'far' | 'hills' | 'clouds';
 /** Welten, deren Texturen der Start (BootScene) backt. Nur für diese gibt es Schlüssel; eine neue Welt hier eintragen. */
 export const BAKED_WORLDS = [1, 2] as const;
 
-/** Kacheln und Hintergrund-Ebenen eines Levels; der Burg-Stil hat für alle Welten dieselben Schlüssel (bis zur Burg je Welt). */
+/** Kacheln und Hintergrund-Ebenen eines Levels. Die Burg (`stil: burg`) hat je Welt eigene Schlüssel: Welt 1 `tiles-burg` / `bg-burg-*` (unverändert), Welt 2 `tiles-burg-w2` / `bg-burg-w2-*` (eisblau). */
 export function worldTextureKeys(world: number, style?: 'burg'): { tiles: string; bg: (layer: BgLayer) => string } {
   if (!isBakedWorld(world)) throw new Error(`Unbekannte Welt ${world}`);
-  if (style === 'burg') return { tiles: 'tiles-burg', bg: (layer) => `bg-burg-${layer}` };
+  if (style === 'burg') {
+    const tag = world === 1 ? '' : `-w${world}`;
+    return { tiles: `tiles-burg${tag}`, bg: (layer) => `bg-burg${tag}-${layer}` };
+  }
   return { tiles: `tiles-w${world}`, bg: (layer) => `bg-w${world}-${layer}` };
 }
 

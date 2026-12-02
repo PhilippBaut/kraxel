@@ -4,7 +4,7 @@
 import {
   type PixelGrid, grid, strs, ell, cap, rect, put, line, outline, each, stamp, recolor, flipX,
 } from './grid-ops.ts';
-import { BOSS_NAMES, buildBossSprites } from './boss-sprites.ts';
+import { BOSS_NAMES, FROST_NAMES, buildBossSprites } from './boss-sprites.ts';
 
 const KRAXEL_NAMES = [
   'kraxel', 'kraxelB', 'kraxelJ', 'kraxelRun1', 'kraxelRun2', 'kraxelFall', 'kraxelSkid', 'kraxelWall',
@@ -19,12 +19,14 @@ export type SpriteName =
   | 'pebble' | 'leafPad'
   | 'log' | 'log3' | 'log4' | 'stoneSlab' | 'stoneSlab3' | 'stoneSlab4' | 'waterTop1' | 'waterTop2' | 'water'
   | 'iCrystal' | 'iEdel' | 'iEdelOff' | 'iHead' | 'iSling' | 'iCrampon' | 'cross' | 'crossGold' | 'cairn' | 'cairnFlag' | 'debris' | 'fallRock' | 'icicle' | 'iceDebris' | 'iceWaterTop1' | 'iceWaterTop2' | 'iceWater'
-  | (typeof BOSS_NAMES)[number] | 'bossMound' | 'bossStone' | 'bossStars' | 'arenaDoor' | 'burgTop' | 'burgFill' | 'iceTop' | 'iceFill'
+  | (typeof BOSS_NAMES)[number] | (typeof FROST_NAMES)[number] | 'bossMound' | 'bossStone' | 'bossStars' | 'arenaDoor' | 'burgTop' | 'burgFill' | 'iceTop' | 'iceFill'
   | 'thinIce0' | 'thinIce1' | 'thinIce2' | 'thinIce3';
 
 export const KRAXEL_FRAMES: readonly SpriteName[] = KRAXEL_NAMES;
 /** Alle 32×32-Bilder des Murmelkönigs. */
 export const BOSS_FRAMES: readonly SpriteName[] = BOSS_NAMES;
+/** Alle 32×32-Bilder des Frostbocks (Sternchen teilt er mit dem Murmelkönig: `bossStars`). */
+export const FROST_FRAMES: readonly SpriteName[] = FROST_NAMES;
 
 /** Bild einer beweglichen Plattform: `log`/`stoneSlab` 2 Kacheln breit, sonst mit Ziffer (`log3`, `stoneSlab4`). */
 export function platformSprite(art: 'stamm' | 'stein', width: number): SpriteName {
@@ -856,7 +858,7 @@ export function buildSprites(): Record<string, PixelGrid> {
     cross: crossGrid, crossGold: recolor(crossGrid, { J: 'Q', j: 'q' }), cairn: base, cairnFlag: cairnFlag(base), debris: strs(DEBRIS), fallRock: strs(FALL_ROCK),
     icicle: strs(ICICLE), iceDebris: recolor(strs(DEBRIS), { M: 'X', m: 'W', n: 'x' }),
     iceWaterTop1: iceWaterTop(0), iceWaterTop2: iceWaterTop(1), iceWater: iceWaterDeep(),
-    ...(buildBossSprites() as Record<'bossMound' | 'bossStone' | 'bossStars' | 'arenaDoor' | 'burgTop' | 'burgFill' | (typeof BOSS_NAMES)[number], PixelGrid>),
+    ...(buildBossSprites() as Record<'bossMound' | 'bossStone' | 'bossStars' | 'arenaDoor' | 'burgTop' | 'burgFill' | (typeof BOSS_NAMES)[number] | (typeof FROST_NAMES)[number], PixelGrid>),
   };
   return { ...sprites, ...helmets, ...cramps };
 }

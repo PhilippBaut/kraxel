@@ -49,6 +49,13 @@ export const BURG: WorldPalette = {
   tiles: { G: '#8a8098', g: '#5c5270', l: '#aaa0b8', D: '#4c4460', d: '#2a2438', p: '#645a78' },
 };
 
+/** Burg der Eiswelt (Welt 2): dieselbe Burg, aber aus eisblauem Stein mit hellen Fugenkanten und blauen Bannern. */
+export const BURG_ICE: WorldPalette = {
+  name: 'Eisburg', sky: ['#0c1a33', '#1f3a66'], far: '#35557f', farHi: '#5f86b8', shape: 'castle',
+  h1: '#27406b', h2: '#1d3358', hl: '#6fa2d8', cl: '#2f7fd0', cs: '#e8f6ff',
+  tiles: { G: '#bfe4fa', g: '#6fa6d6', l: '#f2fbff', D: '#4f86bd', d: '#2b4f82', p: '#7db4e2' },
+};
+
 export function hexToRgb(h: string): [number, number, number] {
   const n = parseInt(h.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];

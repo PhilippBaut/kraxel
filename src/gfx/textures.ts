@@ -3,7 +3,7 @@ import type Phaser from 'phaser';
 import { buildSprites } from './sprites.ts';
 import { buildMapSprites } from './map-tiles.ts';
 import { bakeGrid, toCanvas, canvas2d } from './bake.ts';
-import { BASE, BURG, DARK, WORLDS } from './palette.ts';
+import { BASE, BURG, BURG_ICE, DARK, WORLDS } from './palette.ts';
 import { buildGroundTileset } from './tiles.ts';
 import { buildBackgroundLayers } from './background.ts';
 import { worldTextureKeys, type BgLayer } from './world-keys.ts';
@@ -70,11 +70,13 @@ export function registerTextures(scene: Phaser.Scene, worlds: readonly number[])
   }
   for (const [name, g] of Object.entries(buildMapSprites())) addCanvas(scene, name, toCanvas(bakeGrid(g, BASE)));
   for (const world of worlds) registerWorld(scene, world);
-  // Burg-Stil (`stil: burg`): eigene Steinkacheln und Burg-Hintergrund unter anderen Schlüsseln, einmal für alle Welten.
-  const burgKeys = worldTextureKeys(1, 'burg');
-  addCanvas(scene, burgKeys.tiles, toCanvas(bakeGrid(buildGroundTileset(BURG, 'burg'), { ...BASE, ...BURG.tiles })));
-  const burg = buildBackgroundLayers(BURG);
-  for (const layer of BG_LAYERS) addCanvas(scene, burgKeys.bg(layer), burg[layer]);
+  // Burg-Stil (`stil: burg`): eigene Steinkacheln und Burg-Hintergrund unter anderen Schlüsseln, je Welt eine Burg (Welt 1 dunkler Stein, Welt 2 eisblau).
+  for (const [world, pal] of [[1, BURG], [2, BURG_ICE]] as const) {
+    const burgKeys = worldTextureKeys(world, 'burg');
+    addCanvas(scene, burgKeys.tiles, toCanvas(bakeGrid(buildGroundTileset(pal, 'burg'), { ...BASE, ...pal.tiles })));
+    const burg = buildBackgroundLayers(pal);
+    for (const layer of BG_LAYERS) addCanvas(scene, burgKeys.bg(layer), burg[layer]);
+  }
   addFont(scene, 'font-white', '#ffffff');
   addFont(scene, 'font-dark', DARK);
   for (const kind of BUTTON_IDS) for (const r of BUTTON_RADII[kind]) ensureButtonTextures(scene, kind, r);

@@ -108,9 +108,143 @@ function defeated(): PixelGrid {
   return low;
 }
 
+interface IbexPose {
+  /** Beine: stehen, Scharren (rechtes Vorderbein gehoben), Galopp gestreckt, Galopp eingezogen, benommen (breit). */
+  legs: 'stand' | 'paw' | 'gallopOut' | 'gallopIn' | 'splay';
+  /** Kopf nach unten verschoben (Reihen). */
+  headDy: number;
+  /** Körper nach links verschoben (Ansturm: die Hörner brauchen vorn Platz). */
+  dx: number;
+  eyes: 'angry' | 'x';
+  tongue: boolean;
+  /** Hörner: zurückgeschwungen (Ruhe) oder gesenkt nach vorn (Ansturm). */
+  horns: 'back' | 'couched';
+}
+
+/** Ein Horn als Eiszapfen: Kapsel mit hellem Rücken (W), kühlem Kern (X), Schatten (x) und Ringen; Spitze zeigt zu (tx, ty). */
+function horn(g: PixelGrid, bx: number, by: number, mx: number, my: number, tx: number, ty: number): void {
+  cap(g, bx, by, mx, my, 1.9, 'X');
+  cap(g, mx, my, tx, ty, 1.1, 'X');
+  line(g, bx, by + 1, mx, my + 1, 'x'); line(g, mx, my + 1, tx, ty, 'x');
+  line(g, bx, by - 1, mx, my - 1, 'W');
+  put(g, [[tx, ty]], 'W');
+  // Ringe quer zum Horn
+  const rx = Math.round((bx + mx) / 2), ry = Math.round((by + my) / 2);
+  put(g, [[rx, ry + 1], [rx + 1, ry + 1]], 'x');
+}
+
+/** Alpen-Steinbock von der Seite, schaut nach rechts: graublaues Fell, heller Bart, Eiszapfen-Hörner. Noch ohne Umrandung. */
+function ibex(pose: IbexPose): PixelGrid {
+  const g = grid(S, S);
+  const { dx, headDy: hy } = pose;
+  const bodyY = pose.legs === 'splay' ? 20 : 19;
+  // Beine zuerst; Hufe dunkel. Jede Pose setzt mindestens einen Huf in Reihe 30.
+  const leg = (x1: number, y1: number, x2: number, y2: number, ch = 'n') => {
+    cap(g, x1 + dx, y1, x2 + dx, y2, 1.4, ch);
+    put(g, [[x2 + dx - 1, y2 + 1], [x2 + dx, y2 + 1], [x2 + dx + 1, y2 + 1]], 'E');
+  };
+  switch (pose.legs) {
+    case 'stand':
+      leg(5, 23, 4, 29); leg(10, 24, 10, 29); leg(17, 24, 17, 29); leg(22, 24, 23, 29);
+      break;
+    case 'paw':
+      leg(5, 23, 4, 29); leg(10, 24, 10, 29); leg(17, 24, 17, 29);
+      cap(g, 21 + dx, 24, 25 + dx, 24, 1.6, 'n'); cap(g, 25 + dx, 24, 26 + dx, 28, 1.6, 'n'); // Vorderbein angewinkelt, Huf über dem Boden
+      put(g, [[25 + dx, 29], [26 + dx, 29], [27 + dx, 29]], 'E');
+      break;
+    case 'gallopOut':
+      leg(7, 24, 3, 29); leg(11, 24, 6, 29); leg(18, 24, 24, 29); leg(22, 24, 28, 27);
+      break;
+    case 'gallopIn':
+      leg(7, 24, 9, 29); leg(11, 24, 13, 29); leg(18, 24, 17, 29); leg(21, 24, 21, 29);
+      break;
+    case 'splay':
+      leg(6, 24, 3, 29); leg(10, 25, 9, 29); leg(18, 25, 20, 29); leg(21, 25, 26, 29);
+      break;
+  }
+  // Rumpf: Rücken hell, Bauch heller, Schatten unten
+  ell(g, 13 + dx, bodyY, 10.5, 6.2, 'M');
+  ell(g, 13 + dx, bodyY, 10.5, 6.2, 'w', (_x, y) => y > bodyY + 3);
+  ell(g, 13 + dx, bodyY - 1, 8, 3, 'm', (_x, y) => y < bodyY - 2);
+  ell(g, 12 + dx, bodyY + 3, 6, 2, 'v');
+  // Stummelschwanz
+  rect(g, 2 + dx, bodyY - 4, 3 + dx, bodyY - 3, 'M'); put(g, [[2 + dx, bodyY - 5]], 'n');
+  // Hals und Kopf
+  const hx = 22 + dx, hyc = 12 + hy;
+  cap(g, 18 + dx, 16, hx - 1, hyc + 1, 3.6, 'M');
+  ell(g, hx, hyc, 4.3, 3.7, 'M');
+  ell(g, hx + 4, hyc + 2, 3.2, 2.6, 'm'); // Schnauze
+  put(g, [[hx + 6, hyc + 1], [hx + 7, hyc + 1]], 'E'); // Nase
+  // Bart unter dem Kinn
+  put(g, [[hx + 3, hyc + 5], [hx + 4, hyc + 5], [hx + 4, hyc + 6], [hx + 3, hyc + 6], [hx + 4, hyc + 7]], 'V');
+  // Ohr
+  put(g, [[hx - 2, hyc - 3], [hx - 3, hyc - 3], [hx - 3, hyc - 2]], 'n');
+  // Auge, Brauen
+  if (pose.eyes === 'angry') {
+    rect(g, hx + 1, hyc - 1, hx + 2, hyc, 'E'); put(g, [[hx + 1, hyc - 1]], 'W');
+    line(g, hx, hyc - 2, hx + 3, hyc - 1, 'n'); // zornige Braue
+  } else {
+    put(g, [[hx, hyc - 1], [hx + 2, hyc - 1], [hx + 1, hyc], [hx, hyc + 1], [hx + 2, hyc + 1]], 'E');
+  }
+  // Mund und Zunge
+  if (pose.tongue) { rect(g, hx + 3, hyc + 4, hx + 4, hyc + 4, 'E'); rect(g, hx + 3, hyc + 5, hx + 4, hyc + 6, 'R'); }
+  else line(g, hx + 3, hyc + 4, hx + 6, hyc + 3, 'n');
+  // Hörner
+  if (pose.horns === 'back') horn(g, hx - 1, hyc - 3, hx - 6, hyc - 8, hx - 13, hyc - 9);
+  else horn(g, hx + 1, hyc - 3, hx + 4, hyc - 6, hx + 8, hyc - 3);
+  return g;
+}
+
+/** Umdrehen: der Steinbock von vorn, Kopf mittig, Hörner schwingen nach beiden Seiten; Körper schmal. */
+function ibexTurn(): PixelGrid {
+  const g = grid(S, S);
+  for (const x of [11, 15, 19, 23]) { cap(g, x - 2, 24, x - 2, 29, 1.6, 'n'); put(g, [[x - 3, 30], [x - 2, 30], [x - 1, 30]], 'E'); }
+  ell(g, 16, 20, 8.5, 6.5, 'M');
+  ell(g, 16, 20, 8.5, 6.5, 'n', (_x, y) => y > 23);
+  ell(g, 16, 18, 5.5, 3, 'm');
+  // Kopf von vorn mit Bart
+  ell(g, 16, 11, 5, 5.5, 'M');
+  ell(g, 16, 14, 3, 2.5, 'm');
+  put(g, [[15, 14], [17, 14]], 'E');
+  rect(g, 15, 17, 17, 19, 'V'); put(g, [[16, 20]], 'V');
+  rect(g, 12, 9, 13, 10, 'W'); rect(g, 19, 9, 20, 10, 'W'); put(g, [[13, 10], [20, 10]], 'E');
+  line(g, 11, 7, 14, 8, 'n'); line(g, 21, 7, 18, 8, 'n');
+  put(g, [[10, 8], [22, 8]], 'n');
+  // Hörner nach beiden Seiten und oben
+  horn(g, 12, 7, 8, 3, 3, 4);
+  horn(g, 20, 7, 24, 3, 29, 4);
+  return g;
+}
+
+/** Besiegt: auf dem Rücken, vier steife Beine in die Luft, Augen X, Zunge raus, ein Horn steckt im Boden. */
+function ibexDown(): PixelGrid {
+  const g = grid(S, S);
+  // Beine ragen nach oben, Hufe oben
+  for (const [x, tx] of [[14, 13], [18, 18], [22, 23], [26, 28]] as const) { cap(g, x, 21, tx, 13, 1.1, 'n'); put(g, [[tx - 1, 12], [tx, 12], [tx + 1, 12]], 'E'); }
+  ell(g, 17, 24.5, 13, 5, 'M');
+  ell(g, 17, 24.5, 13, 5, 'w', (_x, y) => y > 26);
+  ell(g, 18, 23, 9, 2.2, 'm');
+  // Kopf links, Schnauze zeigt nach links oben
+  ell(g, 6, 23, 4.8, 4.2, 'M');
+  ell(g, 2.5, 25, 2.6, 2.2, 'm');
+  put(g, [[1, 24]], 'E');
+  rect(g, 1, 27, 4, 28, 'R'); rect(g, 1, 26, 4, 26, 'E');
+  for (const ox of [4, 7]) put(g, [[ox, 21], [ox + 2, 21], [ox + 1, 22], [ox, 23], [ox + 2, 23]], 'E');
+  rect(g, 9, 27, 12, 29, 'V'); // Bart
+  // Ein Horn ragt schräg nach oben, das andere liegt als Eiszapfen daneben
+  horn(g, 8, 20, 11, 15, 14, 8);
+  put(g, [[22, 29], [23, 29], [24, 29], [25, 28]], 'x');
+  const low = grid(S, S);
+  stamp(low, g, 1, 1); // eine Reihe tiefer (wie alle Bilder bis Reihe 30) und eine Spalte nach rechts (Platz für die Umrandung)
+  return low;
+}
+
 function framed(g: PixelGrid): PixelGrid {
   return outline(g);
 }
+
+/** Frostbock Ferdl (32×32): Scharren, Ansturm, Benommen (Sternchen: `bossStars`), Umdrehen und Besiegt; schaut nach rechts, die Ansicht spiegelt. */
+export const FROST_NAMES = ['frostPaw1', 'frostPaw2', 'frostCharge1', 'frostCharge2', 'frostDazed', 'frostTurn', 'frostDown'] as const;
 
 export const BOSS_NAMES = ['bossStand', 'bossDig1', 'bossDig2', 'bossPop', 'bossStun', 'bossThrow', 'bossDown'] as const;
 
@@ -123,6 +257,13 @@ export function buildBossSprites(): Record<string, PixelGrid> {
     bossStun: framed(marmot({ arms: 'down', eyes: 'x', mouth: 'tongue', feet: 'stand' })),
     bossThrow: framed(marmot({ arms: 'throw', eyes: 'angry', mouth: 'open', feet: 'stand' })),
     bossDown: framed(defeated()),
+    frostPaw1: framed(ibex({ legs: 'stand', headDy: 0, dx: 0, eyes: 'angry', tongue: false, horns: 'back' })),
+    frostPaw2: framed(ibex({ legs: 'paw', headDy: 2, dx: 0, eyes: 'angry', tongue: false, horns: 'back' })),
+    frostCharge1: framed(ibex({ legs: 'gallopOut', headDy: 2, dx: -1, eyes: 'angry', tongue: false, horns: 'couched' })),
+    frostCharge2: framed(ibex({ legs: 'gallopIn', headDy: 2, dx: -1, eyes: 'angry', tongue: false, horns: 'couched' })),
+    frostDazed: framed(ibex({ legs: 'splay', headDy: 5, dx: -1, eyes: 'x', tongue: true, horns: 'back' })),
+    frostTurn: framed(ibexTurn()),
+    frostDown: framed(ibexDown()),
     bossMound: framed(mound()),
     bossStone: framed(stone()),
     bossStars: framed(stars()),

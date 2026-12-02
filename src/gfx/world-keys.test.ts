@@ -11,10 +11,13 @@ describe('worldTextureKeys', () => {
     expect(worldTextureKeys(2).bg('hills')).toBe('bg-w2-hills');
     expect(worldTextureKeys(2).bg('clouds')).toBe('bg-w2-clouds');
   });
-  it('Burg-Stil bleibt für alle Welten gleich', () => {
-    expect(worldTextureKeys(2, 'burg').tiles).toBe('tiles-burg');
-    expect(worldTextureKeys(2, 'burg').bg('far')).toBe('bg-burg-far');
+  it('Burg-Stil: Welt 1 behält ihre Schlüssel, Welt 2 hat eine eisblaue Burg mit eigenen Schlüsseln', () => {
+    expect(worldTextureKeys(1, 'burg').tiles).toBe('tiles-burg');
+    expect(worldTextureKeys(1, 'burg').bg('far')).toBe('bg-burg-far');
     expect(worldTextureKeys(1, 'burg').bg('sky')).toBe('bg-burg-sky');
+    expect(worldTextureKeys(2, 'burg').tiles).toBe('tiles-burg-w2');
+    expect(worldTextureKeys(2, 'burg').bg('far')).toBe('bg-burg-w2-far');
+    expect(worldTextureKeys(2, 'burg').bg('clouds')).toBe('bg-burg-w2-clouds');
   });
   it('eine unbekannte Welt ist ein Fehler', () => {
     expect(() => worldTextureKeys(0)).toThrow();
