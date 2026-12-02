@@ -204,7 +204,13 @@ describe('Level 2-3: Aufbau', () => {
     expect(cps[0]!).toMatchObject({ cx: CHECKPOINT.cx, cy: FLOOR - 1 });
     expect(cellAt(CHECKPOINT.cx, FLOOR)).toBe(Cell.Ground);
     expect(cps[0]!.cx / L.width).toBeGreaterThanOrEqual(0.4); expect(cps[0]!.cx / L.width).toBeLessThanOrEqual(0.65);
-    // Die tödlichsten Stellen sind Fähre, Pinguin 2 auf dem Eis und der Lift vom Eisschelf: alle hinter dem Steinmännchen.
+    // Die tödlichsten Stellen sind die drei Prüfsteine der zweiten Hälfte, dort stirbt auch, wer die Technik kennt, am ehesten: die Fähre
+    // (von dünnem Eis aus abpassen, darunter 6 Kacheln offenes Eiswasser), Pinguin 2 (rutscht heran, während Kraxel selbst auf Eis steht) und
+    // der Lift vom Eisschelf (mit Renntempo aufs Eis, bis zum Stillstand bremsen, dann abpassen). Alle liegen hinter dem Steinmännchen.
+    // Vor ihm stirbt der natürliche Spieler ab P am häufigsten an Grube A, aber nur gehend und zu früh abgesprungen: Sie ist die Einführung,
+    // eine einfache 3er-Grube auf Fels, ganz zu sehen und aus dem Stand von der Kante zu schaffen. Bei Kette (a) wartet Kraxel auf Fels auf
+    // Pinguin 1, und der Eiskeller mit Kette (c) ist ein freiwilliger Abstecher zu Edelweiß 1. Wer an einem Prüfstein scheitert, startet
+    // hinter der Einführung neu.
     for (const x of [WAIT_B.from, PIT_C.from, SHELF.from]) expect(cps[0]!.cx, `vor Spalte ${x}`).toBeLessThan(x);
     for (let cx = FLAT.from; cx <= FLAT.to; cx++) expect(surface(cx), `ebener Fels ${cx}`).toBe(FLOOR); // wer von der Hochfläche springt, landet nie vor einer Grube
     const goals = spawns('goal');
@@ -391,32 +397,44 @@ describe('Level 2-3: Kette (b) mit der Fähre (Review #1)', () => {
     }
   });
 
-  /** Ab der Wende der Fähre am Ufer: über die Kette an ihr Ende, dort `mode` (hüpfen oder stehen), bis die Fähre da ist, dann aufsteigen. */
-  function waitOnChain(wait: number, mode: 'hop' | 'stand') {
+  /**
+   * Kommt nach `wait` s an den Rand des Felsens, wartet dort die Wende der Fähre am anderen Ufer ab und geht `late` s danach über die Kette
+   * an ihr Ende; dort `mode` (hüpfen oder stehen), bis die Fähre da ist, dann aufsteigen.
+   */
+  function waitOnChain(wait: number, mode: 'hop' | 'stand', late = 0) {
     const s = still();
     placePlayer(s, WAIT_B.from, FLOOR - 1);
     const p = play(s);
     p.step({}, 2 + Math.round(wait * 60));
     const pl = s.platforms[FERRY]!;
     toEdge(s, p, WAIT_B.to);
-    p.until({}, () => pl.dir < 0 && pl.x > (FERRY_GAP.from + Math.abs(pl.spec.travel) - 0.5) * TILE, 600); // Wende am Ufer
+    const turned = () => pl.dir < 0 && pl.x > (FERRY_GAP.from + Math.abs(pl.spec.travel) - 0.5) * TILE;
+    p.until({}, turned, 600); // Wende am Ufer
+    const synced = turned();
+    p.step({}, Math.round(late * 60));
     goToX(s, p, (CHAIN_B.to + 0.5) * TILE);
     for (let i = 0; i < 300 && s.phase === 'playing' && pl.x > CHAIN_B.to * TILE + TILE + 4; i++) p.step({ jump: mode === 'hop' && s.player.grounded });
     p.until({}, () => s.player.grounded || s.phase !== 'playing', 60);
     if (s.phase === 'playing') jumpTo(s, p, () => platMid(pl), 10);
-    return { s, p, on: s.phase === 'playing' && onPlat(s, pl) };
+    return { s, p, synced, on: s.phase === 'playing' && onPlat(s, pl) };
   }
 
-  it('wer ab der Wende der Fähre auf der Kette hüpft, kommt mit; wer am Kettenende steht, bricht ein (jede Ankunftsphase)', () => {
-    for (let wait = 0; wait < FERRY_PERIOD; wait += 0.5) {
-      const hop = waitOnChain(wait, 'hop');
-      expect(hop.on, `hüpfen nach ${wait} s`).toBe(true);
-      expect(has(hop.p.events, 'death'), `hüpfen nach ${wait} s`).toBe(false);
-      expect(count(hop.p.events, 'land'), `hüpfen nach ${wait} s: wirklich gehüpft`).toBeGreaterThanOrEqual(2);
-      const stand = waitOnChain(wait, 'stand');
-      expect(has(stand.p.events, 'iceBreak'), `stehen nach ${wait} s`).toBe(true);
-      expect(has(stand.p.events, 'death'), `stehen nach ${wait} s`).toBe(true);
+  it('wer nach der Wende der Fähre auf die Kette geht und an ihrem Ende hüpft, kommt mit; wer dort steht, bricht ein (betreten 0 bis 0,4 s nach der Wende, von zwei Fährphasen aus)', () => {
+    let runs = 0;
+    for (const wait of [0, FERRY_PERIOD / 2]) for (const late of [0, 0.1, 0.2, 0.3, 0.4]) {
+      const name = `angekommen nach ${wait} s, ${late} s nach der Wende betreten`;
+      const hop = waitOnChain(wait, 'hop', late);
+      runs++;
+      expect(hop.synced, `${name}: Wende abgewartet`).toBe(true);
+      expect(hop.on, `hüpfen, ${name}`).toBe(true);
+      expect(has(hop.p.events, 'death'), `hüpfen, ${name}`).toBe(false);
+      expect(count(hop.p.events, 'land'), `hüpfen, ${name}: wirklich gehüpft`).toBeGreaterThanOrEqual(2);
+      const stand = waitOnChain(wait, 'stand', late);
+      expect(stand.synced, `${name}: Wende abgewartet`).toBe(true);
+      expect(has(stand.p.events, 'iceBreak'), `stehen, ${name}`).toBe(true);
+      expect(has(stand.p.events, 'death'), `stehen, ${name}`).toBe(true);
     }
+    expect(runs).toBe(10);
   });
 
   it('ohne die Fähre kommt niemand über die Lücke: Sprünge aus dem Stand und mit Anlauf unter der Tunneldecke', () => {

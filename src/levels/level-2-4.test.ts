@@ -21,6 +21,9 @@
 // Eisstufen, wo Kraxel selbst auf Eis steht (wer blind hinaufrennt, wird jedes Mal getroffen). Beide Zapfengassen liegen über Eis. Wer vom
 // Dach aufs lange Eis fällt, muss vor der Schlucht bremsen oder springen. Es bleibt fair: jede Gefahr ist vorher im Bild, jede Pflichtstelle
 // geht ohne Items und hat eine sichere Technik, und das Steinmännchen steht vor den tödlichsten Stellen (Schlucht, Eisstufen, Spalte 2).
+// „Tödlichst“ heißt: Dort stirbt auch, wer die Technik kennt, am ehesten, weil er auf Eis bei vollem Tempo bremsen, abpassen oder einem
+// freien Pinguin ausweichen muss. Der natürliche Spieler stirbt vor dem Steinmännchen öfter (Grube A, Spalte 1), aber das sind die
+// Einführungen mit Anlauf auf Fels; die Begründung steht beim Test „genau ein Steinmännchen“.
 import { describe, expect, it } from 'vitest';
 import { STEP, TILE, VIEW_H } from '../config.ts';
 import { createCamera, stepCamera } from '../core/camera.ts';
@@ -75,7 +78,8 @@ const PILLAR = { cx: 126, top: 14, bottom: 16 };            // Pfeiler am Ende d
 const ENZIAN = { cx: 121, cy: 17 };                         // Enzian-Kiste drei Reihen über dem Muldenboden
 const SHELF = { from: 127, to: 134, feet: 17 };             // Dach über dem Eisgang, nur 2 Kacheln über dem langen Eis
 const TUBE = { x0: 127, x1: 134, row: 18 };                 // Eisgang unter dem Dach (eine Reihe hoch), links in die Kammer offen
-const GALLERY = { x0: 128, x1: 135, ceil: 14 };             // Massiv (Reihen 0–14) über dem Dach: dort ist über Kraxel nur 2 Reihen Platz
+const GALLERY = { x0: 128, x1: 133, ceil: 14 };             // Massiv (Reihen 0–14) über dem Dach: dort ist über Kraxel nur 2 Reihen Platz;
+                                                            // es endet eine Spalte vor dem Dachende, über der letzten Dachkachel ist frei
 const CHECKPOINT = { cx: 127 };                             // Steinmännchen auf dem Dach, vor der Galerie und dem Fall aufs lange Eis
 const LONG_ICE = { from: 126, to: 138 };                    // 13 Kacheln Eis bis zur Schlucht, die linken 9 im Durchgang und im Eisgang
 const CHASM = { from: 139, to: 141 };                       // Schlucht (Eiswasser), in sie rutscht Pinguin 3
@@ -206,7 +210,13 @@ describe('Level 2-4: Aufbau', () => {
     expect(cps[0]!).toMatchObject({ cx: CHECKPOINT.cx, cy: SHELF.feet - 1 });
     expect(cellAt(CHECKPOINT.cx, SHELF.feet)).toBe(Cell.Ground);
     expect(cps[0]!.cx / L.width).toBeGreaterThanOrEqual(0.4); expect(cps[0]!.cx / L.width).toBeLessThanOrEqual(0.65);
-    // Die tödlichsten Stellen: der Fall aufs lange Eis vor der Schlucht, die Eisstufen mit drei Pinguinen, Spalte 2 hinter der Eiskante.
+    // Die tödlichsten Stellen sind die Steigerung der zweiten Hälfte, dort stirbt auch, wer die Technik kennt, am ehesten: der Fall vom Dach
+    // aufs lange Eis vor der Schlucht (bei vollem Tempo bremsen oder springen), die Eisstufen (drei freie Pinguine nacheinander, Kraxel steht
+    // selbst auf Eis, blind hinauf trifft es ihn jedes Mal) und Spalte 2 (Polster und Lippe hinter einer Eiskante, an der man bremsen muss).
+    // Vor dem Steinmännchen stirbt der natürliche Spieler ab P zwar am häufigsten: an Grube A (nur Gehende, die zu früh abspringen) und an
+    // Spalte 1 (die Hälfte der Rennenden). Das sind aber die Einführungen: Grube A ist eine einfache 3er-Grube auf Fels, und Spalte 1 ist
+    // dasselbe Polster mit Lippe wie Spalte 2, nur mit Anlauf auf Fels statt Eis; Grube, Polster und Lippe sind von der Kante zu sehen.
+    // Wer an der Steigerung scheitert, startet hinter den Einführungen neu.
     for (const x of [LONG_ICE.to, CHASM.from, STEPS[0]!.from, CREV_2.edge]) expect(cps[0]!.cx, `vor Spalte ${x}`).toBeLessThan(x);
     const goals = spawns('goal');
     expect(goals.length).toBe(1);
@@ -735,7 +745,7 @@ describe('Level 2-4: Edelweiß 3 über der versteckten Kiste', () => {
 });
 
 describe('Level 2-4: langes Eis vor der Schlucht (Review #5)', () => {
-  it('13 Kacheln Eis direkt vor der Schlucht, die linken 9 unter dem Dach; das Dach liegt 2 Kacheln über dem Eis und endet 5 Spalten vor der Schlucht; darüber die Galerie; die Schlucht ist 3 breit', () => {
+  it('13 Kacheln Eis direkt vor der Schlucht, die linken 9 unter dem Dach; das Dach liegt 2 Kacheln über dem Eis und endet 5 Spalten vor der Schlucht; darüber die Galerie, die eine Spalte vor dem Dachende aufhört; die Schlucht ist 3 breit', () => {
     for (let cx = LONG_ICE.from; cx <= LONG_ICE.to; cx++) expect(cellAt(cx, FLOOR), `Eis ${cx}`).toBe(Cell.Ice);
     expect(iceBefore(CHASM.from)).toBe(LONG_ICE.to - LONG_ICE.from + 1);
     expect(iceBefore(CHASM.from)).toBeGreaterThanOrEqual(12);
@@ -745,13 +755,17 @@ describe('Level 2-4: langes Eis vor der Schlucht (Review #5)', () => {
       expect(solid(cx, TUBE.row), `Eisgang ${cx}`).toBe(false);
     }
     expect(TUBE.row).toBe(FLOOR - 1);
-    for (let cx = SHELF.to + 1; cx < CHASM.from; cx++) for (let cy = GALLERY.ceil + 1; cy < FLOOR; cy++) expect(solid(cx, cy), `frei ${cx},${cy}`).toBe(false);
-    // Galerie: über dem Dach ab Spalte 128 ein Massiv bis Reihe 0, darunter zwei freie Reihen. Ein Sprung stößt an und bleibt kurz.
+    for (let cx = SHELF.to + 1; cx < CHASM.from; cx++) for (let cy = 0; cy < FLOOR; cy++) expect(solid(cx, cy), `frei ${cx},${cy}`).toBe(false);
+    // Galerie: über dem Dach ab Spalte 128 ein Massiv bis Reihe 0, darunter zwei freie Reihen. Ein Sprung darunter stößt an und bleibt kurz.
     for (let cx = GALLERY.x0; cx <= GALLERY.x1; cx++) {
       for (let cy = 0; cy <= GALLERY.ceil; cy++) expect(solid(cx, cy), `Massiv ${cx},${cy}`).toBe(true);
-      if (cx <= SHELF.to) for (let cy = GALLERY.ceil + 1; cy < SHELF.feet; cy++) expect(solid(cx, cy), `Galerie ${cx},${cy}`).toBe(false);
+      for (let cy = GALLERY.ceil + 1; cy < SHELF.feet; cy++) expect(solid(cx, cy), `Galerie ${cx},${cy}`).toBe(false);
     }
     expect(SHELF.feet - GALLERY.ceil - 1).toBe(2);
+    // Sie hört eine Spalte vor dem Dachende auf: Über der letzten Dachkachel ist bis Reihe 0 frei, ein Sprung von dort fliegt ungebremst
+    // (Tests „Dachende“).
+    expect(GALLERY.x1).toBe(SHELF.to - 1);
+    for (let cx = GALLERY.x1 + 1; cx <= SHELF.to; cx++) for (let cy = 0; cy < SHELF.feet; cy++) expect(solid(cx, cy), `über dem Dachende ${cx},${cy}`).toBe(false);
     // Grat → Absatz → Dach → Eis: 2, 3 und 2 Kacheln hinab.
     expect([STEP_DOWN.feet - RIDGE.feet, SHELF.feet - STEP_DOWN.feet, FLOOR - SHELF.feet]).toEqual([2, 3, 2]);
     expect([RIDGE.to + 1, STEP_DOWN.to + 1]).toEqual([STEP_DOWN.from, SHELF.from]);
@@ -872,6 +886,80 @@ describe('Level 2-4: langes Eis vor der Schlucht (Review #5)', () => {
       }
     }
     expect(runs).toBe(54);
+  });
+
+  /**
+   * Dachende (Final-Review): Kraxel kommt rennend oder gehend über Grat und Absatz (`ridge`) oder startet am Steinmännchen und hält rechts
+   * (`S`, wie nach einem Neustart). Er springt, sobald seine rechte Kante `k` Pixel vor dem Ende des Dachs ist (2 und 8: von der letzten
+   * Kachel, 16: eine Kachel davor), hält den Sprung `hold` Bilder und rechts bis zur Landung. Landet er vor der Schlucht, lässt er los.
+   * Echte Kamera, 256 px. `end`: `drüben` (steht hinter der Schlucht), `steht` (steht still vor der Schlucht, der Körper noch auf dem Eis,
+   * und eine halbe Sekunde später immer noch) oder `tot`; `vx` ist das Tempo beim Absprung.
+   */
+  function roofEndJump(start: 'ridge' | 'S', mode: 'run' | 'walk', k: number, hold: number) {
+    const s = still();
+    if (start === 'S') placePlayer(s, CHECKPOINT.cx, SHELF.feet - 1);
+    else placePlayer(s, RIDGE.to - 6, RIDGE.feet - 1);
+    const p = play(s, 256, true);
+    let jumpAt = -1, landed = -1, vx = 0;
+    for (let f = 0; f < 1200 && s.phase === 'playing'; f++) {
+      const b = s.player.body;
+      if (jumpAt < 0 && standsAt(s, SHELF.feet) && b.x + b.w >= (SHELF.to + 1) * TILE - k) { jumpAt = f; vx = b.vx; }
+      if (jumpAt < 0) p.step({ right: mode === 'run' || f % 20 !== 19 });
+      else p.step(landed < 0 ? { right: true, jump: f - jumpAt < hold } : {});
+      if (jumpAt >= 0 && landed < 0 && f > jumpAt + 2 && s.player.grounded) landed = f;
+      if (landed < 0 || !s.player.grounded) continue;
+      if (standsAt(s, FLOOR) && midX(s) > (CHASM.to + 1) * TILE) return { end: 'drüben', vx };
+      if (Math.abs(b.vx) < 1) {
+        p.step({}, 30);
+        if (has(p.events, 'death')) return { end: 'tot', vx };
+        return { end: standsAt(s, FLOOR) && b.x < CHASM.from * TILE ? 'steht' : 'offen', vx };
+      }
+    }
+    return { end: has(p.events, 'death') ? 'tot' : 'offen', vx };
+  }
+
+  // Warum die Tode am Dachende fair sind: Die Schlucht ist vom Dach aus mit ganzer Eisreihe zu sehen, ihr Ufer auch (Kamera-Test), und vom
+  // Dachende bis zum Ufer sind es 7 Kacheln (4 Eis, 3 Schlucht). Ein Rennsprung trägt so weit, ein kurz angetippter nur von der letzten
+  // Kachel aus, und ein Sprung aus dem Gehen trägt vom Dach nur etwa 5 Kacheln (auf ebenem Boden etwa 4,2). Sichere Wege sind getestet:
+  // mit Renntempo am Dachende springen (hier), vom Dach fallen und an der Kante der Schlucht springen, beim Auftauchen loslassen oder
+  // springen (oben).
+  // Keine Form der Galerie rettet Gehende und Rennende zugleich: Beide stoßen fast an derselben Stelle an (gemessen 5 px Unterschied beim
+  // Absprung). Ohne Anstoßen landet ein Sprung aus dem Gehen vom Dachende in der Schlucht und ein Rennsprung drüben. Reichte die Galerie bis
+  // über das Dachende (so war es vor der Final-Review), stieß jeder Sprung dort an: Der Gehende landete vor der Schlucht, der Rennende aber
+  // mit vollem Tempo eine halbe bis anderthalb Kacheln davor, und nur Nachspringen binnen etwa 0,2 s rettete ihn. Rennen ist der Normalfall
+  // (wer rechts hält, rennt nach 0,6 s von selbst; auch vom Steinmännchen aus hat Kraxel am Dachende fast volles Renntempo), deshalb endet
+  // die Galerie vor der letzten Dachkachel.
+  it('Dachende rennend: wer von der letzten Kachel des Dachs oder eine Kachel davor springt, kommt in einem Sprung über die Schlucht, kurz oder lang gehalten, vom Grat wie vom Steinmännchen aus; nur kurz angetippt eine Kachel vor dem Ende ist der Sprung zu kurz und landet in der Schlucht', () => {
+    expect(LANDING.from - (SHELF.to + 1)).toBe(7);
+    let runs = 0;
+    for (const start of ['ridge', 'S'] as const) {
+      for (const k of [2, 8, 16]) {
+        for (const hold of [8, 20, 40]) {
+          const { end, vx } = roofEndJump(start, 'run', k, hold);
+          const name = `${start}, ${k} px vor dem Ende, halten ${hold}`;
+          runs++;
+          expect(vx, `${name}: Renntempo beim Absprung`).toBeGreaterThan(DEFAULT_TUNING.runSpeed - 3);
+          expect(end, name).toBe(k === 16 && hold === 8 ? 'tot' : 'drüben');
+        }
+      }
+    }
+    expect(runs).toBe(18);
+  });
+
+  it('Dachende gehend: ein Sprung aus dem Gehen trägt nicht über die 7 Kacheln bis zum Ufer; von der letzten Kachel landet er in der Schlucht, eine Kachel davor kurz oder mittel gehalten landet er vor ihr und bleibt nach dem Loslassen an der Kante stehen, lang gehalten in der Schlucht', () => {
+    let runs = 0;
+    for (const start of ['ridge', 'S'] as const) {
+      for (const k of [2, 8, 16]) {
+        for (const hold of [8, 20, 40]) {
+          const { end, vx } = roofEndJump(start, 'walk', k, hold);
+          const name = `${start}, ${k} px vor dem Ende, halten ${hold}`;
+          runs++;
+          expect(vx, `${name}: Gehtempo beim Absprung`).toBeCloseTo(DEFAULT_TUNING.walkSpeed, 5);
+          expect(end, name).toBe(k === 16 && hold < 40 ? 'steht' : 'tot');
+        }
+      }
+    }
+    expect(runs).toBe(18);
   });
 
   it('Bremsstelle: wer im Gehen vom Dach fällt und nach der Landung loslässt (auch 0,17 s später), bleibt vor der Schlucht; wer mit Renntempo fällt und dann loslässt, rutscht hinein', () => {
@@ -1095,7 +1183,7 @@ describe('Level 2-4: Gruben', () => {
     }
   });
 
-  it('Eis-Regel: vor keiner Grube liegen mehr als 6 Eiskacheln, außer vor der Schlucht, die man schon vom Grat sieht (Review #5); vor Spalte 2 liegen 4', () => {
+  it('Eis-Regel: vor keiner Grube liegen mehr als 6 Eiskacheln, außer vor der Schlucht, die man schon vom Dach aus sieht (Review #5); vor Spalte 2 liegen 4', () => {
     for (let cx = ICE_START.from; cx <= ICE_START.to; cx++) expect(cellAt(cx, FLOOR), `Eisfleck am Start ${cx}`).toBe(Cell.Ice);
     expect(ICE_START.to - ICE_START.from + 1).toBeLessThanOrEqual(6);
     expect(PITS.filter((p) => iceBefore(p.from) > 6)).toEqual([CHASM]);
@@ -1177,7 +1265,7 @@ describe('Level 2-4: Gruben', () => {
 describe('Level 2-4: Kamera', () => {
   const HALF = { minPx: TILE / 2 };
 
-  it('von jeder Absprungstelle ist die Landestelle zu sehen (hochkant): Gruben, Polster, Lippen, die Schlucht vom Grat, die Stufen von unten', () => {
+  it('von jeder Absprungstelle ist die Landestelle zu sehen (hochkant): Gruben, Polster, Lippen, die Schlucht vom Dach, die Stufen von unten', () => {
     for (const o of OBSTACLES) expect(inView(o.from - 1, o.feet - 1, o.to + 2, o.feet, 256, HALF), nameOf(o)).toBe(true);
     for (const c of CREVS) {
       expect(inView(c.edge, c.feet - 1, c.pad.to, c.pad.cy, 256, HALF), `${c.name}: Polster`).toBe(true);
@@ -1260,9 +1348,12 @@ describe('Level 2-4: natürlicher Spieler', () => {
   }
 
   // Ab dem Steinmännchen (kein Ziel-Boden; begründet: die Eisstufen verlangen dreimal Warten auf einen Pinguin):
-  // - Schlucht (139–141): Gehend mit 2–3 Kacheln Auslöse-Entfernung springt er an der Eiskante zu früh ab (ein Sprung aus dem Gehen trägt
-  //   etwa 4,2 Kacheln). Die Schlucht ist vom Dach aus mit ganzer Eisreihe zu sehen, bevor er aufs Eis kommt (Review #5); wer an der Kante
-  //   springt, kommt hinüber. Rennend kommt er hinüber (die Galerie hält seinen Sprung am Dachende kurz) und endet auf den Stufen.
+  // - Schlucht (139–141): Rennend mit 2,5–3 und gehend mit 1,5–2 Kacheln Auslöse-Entfernung springt er noch unter der Galerie ab, stößt an,
+  //   landet wieder auf dem Dach und springt von dessen letzter Kachel gleich noch einmal, ohne Renntempo. Das trägt nicht über die 7 Kacheln
+  //   bis zum Ufer (Tests „Dachende“). Schlucht und Ufer sind vom Dach aus zu sehen, bevor er aufs Eis kommt (Review #5); wer mit Renntempo
+  //   am Dachende springt oder hinabfällt und an der Kante springt, kommt hinüber. Die übrigen Varianten kommen hinüber und enden auf den
+  //   Stufen: rennend in einem Sprung vom Dachende oder nach dem Anstoßen mit einem Sprung an der Kante, gehend knapp vor der Kante gelandet
+  //   und sofort weitergesprungen.
   // - Stufen: Der Pinguin der Stufe rutscht ihm entgegen, sobald er oben ist; er ist von unten ganz zu sehen und wer unten wartet, hinaufspringt
   //   und ihn kommen lässt, überlebt (Technik-Test). Blind hinauf wird man jedes Mal getroffen (eigener Test).
   const ERLAUBT_S = ['Schlucht', 'Stufen', 'Spalte 2', 'ziel'];
