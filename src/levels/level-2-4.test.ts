@@ -1,6 +1,6 @@
 // Level 2-4 „Frostgrat“: Aufbau, Pinguin 1 auf dem Eistisch, zwei Eiszapfen-Gassen auf Eis, die Kette aus dünnem Eis mit Pinguin 2, zwei
-// Eiswasserspalten mit Polster und Lippe, Grat und Dach mit dem Steinmännchen, das lange Eis vor der Schlucht, der Eisgang mit der Enzian-Kiste,
-// die Eisstufen mit den Pinguinen 3 bis 5, Gruben, die drei Edelweiß, Kamera, der natürliche Spieler und der Weg von P bis Z.
+// Eiswasserspalten mit Polster und Lippe, Grat und Dach mit dem Steinmännchen, die Galerie über dem Dach, das lange Eis vor der Schlucht, die
+// Kammer mit der Enzian-Kiste, die Eisstufen mit den Pinguinen 3 bis 5, Gruben, die drei Edelweiß, Kamera, der natürliche Spieler und der Weg von P bis Z.
 // Alle Wege laufen über echte Eingabe-Skripte mit durchgehendem Eingabe-Takt, nichts wird zum Ziel teleportiert.
 //
 // Steigerung gegenüber den Nachbarn (Zählung aus den Level-Texten; „frei“ heißt: nicht in einer Mulde, der Pinguin kann Kraxel erreichen):
@@ -12,7 +12,7 @@
 // | 2-2   | 3 Pinguine (alle in Mulden), 6 Zapfen          | 3: 2, 8 (Lift), 2                                 | Kraxeln (6), Steigeisenwand (8), Lift abpassen                      | 107/220: 104 / 106        |
 // | 2-3   | 3 Pinguine (2 frei auf Eis, 1 in Mulde)        | 4: 3, 6 (Fähre), 2, 9 (Lift); dazu 3 Ketten D     | dünnes Eis queren, Fähre abpassen, über freie Pinguine springen,    | 100/210: 97 / 104         |
 // |       |                                                |                                                   | auf Eis bis zum Stillstand bremsen, Lift abpassen                   |                           |
-// | 2-4   | 5 Pinguine (alle frei auf Eis: 2 auf Tischen,  | 5: 3, 3, 3 (nach 14 Eis), Spalte 1 (3 + Polster   | über 5 freie Pinguine springen, auf Eis bremsen (Pinguin 1, Fall    | 127/236: 124 / 104        |
+// | 2-4   | 5 Pinguine (alle frei auf Eis: 2 auf Tischen,  | 5: 3, 3, 3 (nach 13 Eis), Spalte 1 (3 + Polster   | über 5 freie Pinguine springen, auf Eis bremsen (Pinguin 1, Fall    | 127/236: 124 / 104        |
 // |       | 3 auf Eisstufen), 6 Zapfen über Eis            | + 2), Spalte 2 (3 + Polster + 2); dazu 1 Kette D  | vom Dach aufs lange Eis vor der Schlucht, 3 Eisstufen, Kante vor    |                           |
 // |       |                                                |                                                   | Spalte 2), 2 Zapfengassen auf Eis, dünnes Eis mit Pinguin, 2 Polster|                           |
 // |       |                                                |                                                   | über Eiswasser zu einer Lippe 7 Kacheln hoch                        |                           |
@@ -67,18 +67,22 @@ const CREV_1 = { edge: 84, gapA: { from: 85, to: 87 }, pad: { from: 88, to: 89, 
 const RIDGE = { from: 91, to: 115, feet: 12 };              // Grat, 7 Kacheln über dem Boden
 const SERAC = { x0: 98, x1: 100, top: 6, bottom: 9 };      // schwebender Serac über dem Grat, Edelweiß 2 obenauf
 const HIDDEN = { cx: 107, cy: 9 };                          // versteckte Kiste, Edelweiß 3 fünf Reihen darüber
-const STEP_DOWN = { from: 116, to: 121, feet: 14 };        // Absatz zwei Kacheln unter dem Grat
-const SHELF = { from: 122, to: 133, feet: 16 };             // Dach über dem Eisgang, nur 3 Kacheln über dem langen Eis
-const TUBE = { x0: 122, x1: 133, top: 17 };                 // flacher Eisgang unter dem Dach (Reihen 17–18), links geschlossen
-const DIP = { from: 122, to: 124, feet: 20 };               // Mulde am Ende des Eisgangs, eine Reihe tiefer als das Eis
-const ENZIAN = { cx: 122, cy: 18 };                         // Enzian-Kiste in der Mulde, direkt unter dem Dach
-const CHECKPOINT = { cx: 127 };                             // Steinmännchen auf dem Dach, vor dem Fall aufs lange Eis
-const LONG_ICE = { from: 125, to: 138 };                    // 14 Kacheln Eis bis zur Schlucht, die linken 9 im Eisgang
+const STEP_DOWN = { from: 116, to: 126, feet: 14 };        // Absatz zwei Kacheln unter dem Grat, darunter die Kammer
+const CHAMBER = { x0: 116, x1: 125, top: 15 };              // Kammer unter dem Absatz (Reihen 15–19 frei), links die Gratwand
+const DIP = { from: 116, to: 123, feet: 20 };               // Mulde der Kammer (Boden Reihe 20); rechts eine Felsstufe auf Eishöhe
+const SILL = { from: 124, to: 125, feet: 19 };              // Felsstufe in der Kammer, von ihr geht es in den Eisgang
+const PILLAR = { cx: 126, top: 14, bottom: 16 };            // Pfeiler am Ende des Absatzes; darunter der Durchgang (Reihen 17–18)
+const ENZIAN = { cx: 121, cy: 17 };                         // Enzian-Kiste drei Reihen über dem Muldenboden
+const SHELF = { from: 127, to: 134, feet: 17 };             // Dach über dem Eisgang, nur 2 Kacheln über dem langen Eis
+const TUBE = { x0: 127, x1: 134, row: 18 };                 // Eisgang unter dem Dach (eine Reihe hoch), links in die Kammer offen
+const GALLERY = { x0: 128, x1: 135, ceil: 14 };             // Massiv (Reihen 0–14) über dem Dach: dort ist über Kraxel nur 2 Reihen Platz
+const CHECKPOINT = { cx: 127 };                             // Steinmännchen auf dem Dach, vor der Galerie und dem Fall aufs lange Eis
+const LONG_ICE = { from: 126, to: 138 };                    // 13 Kacheln Eis bis zur Schlucht, die linken 9 im Durchgang und im Eisgang
 const CHASM = { from: 139, to: 141 };                       // Schlucht (Eiswasser), in sie rutscht Pinguin 3
 const LANDING = { from: 142, to: 143 };                     // Fels hinter der Schlucht
-const STEP0_ICE = { from: 144, to: 150 };                   // Eis vor der ersten Stufe
-const STEPS = [{ from: 151, to: 161, feet: 17 }, { from: 162, to: 172, feet: 15 }, { from: 173, to: 183, feet: 13 }]; // Eisstufen, je 2 hoch, Pinguin auf jeder
-const PLATEAU = { from: 184, feet: 12 };                    // Hochfläche, eine Kachel über Stufe 3
+const STEP0_ICE = { from: 144, to: 147 };                   // Eis vor der ersten Stufe
+const STEPS = [{ from: 148, to: 157, feet: 17 }, { from: 158, to: 167, feet: 15 }, { from: 168, to: 177, feet: 13 }]; // Eisstufen, je 2 hoch, Pinguin auf jeder
+const PLATEAU = { from: 178, feet: 12 };                    // Hochfläche, eine Kachel über Stufe 3
 const TUNNEL_2 = { x0: 191, x1: 206, ceil: 8 };             // Gasse 2: Massiv Reihen 0–8, darunter drei Reihen frei, Boden Eis
 const LANE_2 = [{ cx: 195, cy: 9 }, { cx: 199, cy: 9 }, { cx: 203, cy: 9 }];
 const ICE_2 = { from: 210, to: 213 };                       // Eis vor Spalte 2: hier bremst man an der Kante
@@ -156,7 +160,11 @@ const route = {
   ridge(s: GameState, p: Play) {
     padJump(s, p, CREV_1.edge, { walk: true });
     expect(standsAt(s, RIDGE.feet), 'auf dem Grat').toBe(true);
-    walkRight(s, p, CHECKPOINT.cx + 0.5);
+    walkRight(s, p, STEP_DOWN.from + 2);
+    p.until({}, () => s.player.grounded, 60);
+    p.until({ right: true }, () => standsAt(s, SHELF.feet), 240); // vom Absatz aufs Dach
+    goTo(s, p, CHECKPOINT.cx);
+    expect(standsAt(s, SHELF.feet), 'beim Steinmännchen').toBe(true);
   },
   /** An die Kante des Dachs, im Gehen hinab aufs lange Eis, bremsen, aus dem Stand über die Schlucht. */
   drop(s: GameState, p: Play) {
@@ -727,30 +735,36 @@ describe('Level 2-4: Edelweiß 3 über der versteckten Kiste', () => {
 });
 
 describe('Level 2-4: langes Eis vor der Schlucht (Review #5)', () => {
-  it('14 Kacheln Eis direkt vor der Schlucht, die linken 9 im Eisgang unter dem Dach; das Dach endet 3 Kacheln höher 6 Spalten vor der Schlucht; die Schlucht ist 3 breit', () => {
+  it('13 Kacheln Eis direkt vor der Schlucht, die linken 9 unter dem Dach; das Dach liegt 2 Kacheln über dem Eis und endet 5 Spalten vor der Schlucht; darüber die Galerie; die Schlucht ist 3 breit', () => {
     for (let cx = LONG_ICE.from; cx <= LONG_ICE.to; cx++) expect(cellAt(cx, FLOOR), `Eis ${cx}`).toBe(Cell.Ice);
     expect(iceBefore(CHASM.from)).toBe(LONG_ICE.to - LONG_ICE.from + 1);
     expect(iceBefore(CHASM.from)).toBeGreaterThanOrEqual(12);
-    expect(LONG_ICE.from).toBe(DIP.to + 1);
+    expect(LONG_ICE.from).toBe(PILLAR.cx);
     for (let cx = SHELF.from; cx <= SHELF.to; cx++) {
       expect(solid(cx, SHELF.feet), `Dach ${cx}`).toBe(true);
-      for (let cy = 0; cy < SHELF.feet; cy++) expect(solid(cx, cy), `über dem Dach frei ${cx},${cy}`).toBe(false);
+      expect(solid(cx, TUBE.row), `Eisgang ${cx}`).toBe(false);
     }
-    for (let cx = TUBE.x0; cx <= TUBE.x1; cx++) for (let cy = TUBE.top; cy < FLOOR; cy++) if (cx !== ENZIAN.cx || cy !== ENZIAN.cy) expect(solid(cx, cy), `Eisgang ${cx},${cy}`).toBe(false);
-    for (let cy = TUBE.top; cy <= DIP.feet; cy++) expect(solid(TUBE.x0 - 1, cy), `Ende des Eisgangs ${cy}`).toBe(true);
-    for (let cx = SHELF.to + 1; cx < CHASM.from; cx++) for (let cy = 0; cy < FLOOR; cy++) expect(solid(cx, cy), `frei ${cx},${cy}`).toBe(false);
-    // Grat → Absatz → Dach → Eis: jede Stufe hinab höchstens 3 Kacheln, so liegt die nächste Fläche immer im Bild (Kamera-Test).
-    expect(STEP_DOWN.feet - RIDGE.feet).toBe(2);
-    expect(SHELF.feet - STEP_DOWN.feet).toBe(2);
-    expect(FLOOR - SHELF.feet).toBe(3);
+    expect(TUBE.row).toBe(FLOOR - 1);
+    for (let cx = SHELF.to + 1; cx < CHASM.from; cx++) for (let cy = GALLERY.ceil + 1; cy < FLOOR; cy++) expect(solid(cx, cy), `frei ${cx},${cy}`).toBe(false);
+    // Galerie: über dem Dach ab Spalte 128 ein Massiv bis Reihe 0, darunter zwei freie Reihen. Ein Sprung stößt an und bleibt kurz.
+    for (let cx = GALLERY.x0; cx <= GALLERY.x1; cx++) {
+      for (let cy = 0; cy <= GALLERY.ceil; cy++) expect(solid(cx, cy), `Massiv ${cx},${cy}`).toBe(true);
+      if (cx <= SHELF.to) for (let cy = GALLERY.ceil + 1; cy < SHELF.feet; cy++) expect(solid(cx, cy), `Galerie ${cx},${cy}`).toBe(false);
+    }
+    expect(SHELF.feet - GALLERY.ceil - 1).toBe(2);
+    // Grat → Absatz → Dach → Eis: 2, 3 und 2 Kacheln hinab.
+    expect([STEP_DOWN.feet - RIDGE.feet, SHELF.feet - STEP_DOWN.feet, FLOOR - SHELF.feet]).toEqual([2, 3, 2]);
     expect([RIDGE.to + 1, STEP_DOWN.to + 1]).toEqual([STEP_DOWN.from, SHELF.from]);
-    expect(CHASM.from - SHELF.to).toBe(6);
+    expect(CHASM.from - SHELF.to).toBe(5);
     for (let cx = CHASM.from; cx <= CHASM.to; cx++) expect(surface(cx), `Schlucht ${cx}`).toBe(L.height);
     expect(CHASM.to - CHASM.from + 1).toBe(3);
   });
 
+  /** Sichtbar heißt: die erste Spalte der Schlucht liegt waagerecht ganz im Bild, und die Eisoberfläche davor mit ihrer ganzen Reihe (16 px). */
+  const chasmInView = (cam: { x: number; y: number }) => (CHASM.from + 1) * TILE <= cam.x + 256 && (FLOOR + 1) * TILE <= cam.y + VIEW_H;
+
   /**
-   * Läuft (`run`) oder geht über den Grat (echte Kamera, 256 px). `react`: sobald die Schlucht am rechten Bildrand auftaucht loslassen
+   * Läuft (`run`) oder geht über Grat, Absatz und Dach (echte Kamera, 256 px). `react`: sobald die Schlucht sichtbar ist loslassen
    * (`release`, nach `delay` Bildern), an ihrer Kante springen (`jumpEdge`) oder nach der Landung auf dem Eis loslassen (`releaseOnIce`).
    */
   function ridgeRun(mode: 'run' | 'walk', react: 'release' | 'jumpEdge' | 'releaseOnIce', delay = 0) {
@@ -763,8 +777,7 @@ describe('Level 2-4: langes Eis vor der Schlucht (Review #5)', () => {
     let seen = -1, seenCol = -1, seenFeet = -1, iceAt = -1, jumping = 0;
     for (let f = 0; f < 900 && s.phase === 'playing'; f++) {
       const b = s.player.body;
-      // Sichtbar heißt: die Kante der Schlucht (Eisoberfläche davor) liegt waagerecht und senkrecht ganz im Bild.
-      if (seen < 0 && (CHASM.from + 1) * TILE <= cam.x + view.w && FLOOR * TILE + TILE / 2 <= cam.y + VIEW_H) { seen = f; seenCol = midCol(s); seenFeet = feetRow(s); }
+      if (seen < 0 && chasmInView(cam)) { seen = f; seenCol = midCol(s); seenFeet = feetRow(s); }
       if (iceAt < 0 && standsAt(s, FLOOR)) iceAt = f;
       let input: Partial<Held> = { right: mode === 'run' || f % 20 !== 19 };
       if (react === 'release' && seen >= 0 && f >= seen + delay) input = {};
@@ -782,18 +795,18 @@ describe('Level 2-4: langes Eis vor der Schlucht (Review #5)', () => {
     return { s, events, seenCol, seenFeet };
   }
 
-  it('hochkant taucht die Schlucht auf, während Kraxel noch auf dem Fels des Dachs steht, gehend wie rennend: vor dem Anlauf aufs Eis', () => {
+  it('hochkant liegt die Schlucht mit ganzer Eisreihe im Bild, während Kraxel noch auf dem Fels des Dachs unter der Galerie steht, gehend wie rennend: vor dem Anlauf aufs Eis', () => {
     for (const mode of ['run', 'walk'] as const) {
       const { seenCol, seenFeet } = ridgeRun(mode, 'jumpEdge');
-      expect(seenCol, mode).toBeGreaterThan(SHELF.from);
-      expect(seenCol, `${mode}: auf dem Dach, mit Abstand zur Kante`).toBeLessThan(SHELF.to - 1);
+      expect(seenCol, `${mode}: unter der Galerie`).toBeGreaterThan(GALLERY.x0 + 1);
+      expect(seenCol, `${mode}: mit Abstand zur Kante des Dachs`).toBeLessThan(SHELF.to - 3);
       expect(seenFeet, `${mode}: auf dem Dach, nicht auf dem Eis`).toBeCloseTo(SHELF.feet, 5);
     }
   });
 
-  it('wer beim Auftauchen loslässt (auch 0,2 s später), bleibt auf dem Dach; wer an der Kante der Schlucht springt, kommt hinüber', () => {
+  it('wer beim Auftauchen loslässt (auch 0,2 und 0,33 s später), bleibt auf dem Dach; wer an der Kante der Schlucht springt, kommt hinüber', () => {
     for (const mode of ['run', 'walk'] as const) {
-      for (const delay of [0, 12]) {
+      for (const delay of [0, 12, 20]) {
         const { s, events } = ridgeRun(mode, 'release', delay);
         const name = `${mode}, ${delay} Bilder`;
         expect(has(events, 'death'), name).toBe(false);
@@ -805,8 +818,64 @@ describe('Level 2-4: langes Eis vor der Schlucht (Review #5)', () => {
     }
   });
 
-  it('Bremsstelle: wer im Gehen vom Dach fällt und nach der Landung loslässt (auch 0,3 s später), bleibt vor der Schlucht; wer mit Renntempo fällt und dann loslässt, rutscht hinein', () => {
-    for (const delay of [0, 10, 20]) {
+  /**
+   * Springt, sobald die Schlucht sichtbar ist (nach `delay` Bildern), mit `hold` Bildern gehaltenem Sprung und rechts. Danach `after`:
+   * `release`: alles los, sobald der Sprung losgelassen wird oder Kraxel landet; `rightToLanding`: rechts bis zur Landung, dann los;
+   * `forward`: weiter rechts halten (er will nach vorn) und an der Kante der Schlucht springen.
+   */
+  function jumpAtSight(mode: 'run' | 'walk', hold: number, after: 'release' | 'rightToLanding' | 'forward', delay: number) {
+    const s = still();
+    placePlayer(s, RIDGE.to - 6, RIDGE.feet - 1);
+    const view = { w: 256, h: VIEW_H };
+    const cam = createCamera(s.player, view, levelPx);
+    const sm = new InputSampler();
+    const events: GameEvent[] = [];
+    let seen = -1, jumpAt = -1, landed = -1, edge = 0, seenFeet = -1;
+    for (let f = 0; f < 1200 && s.phase === 'playing'; f++) {
+      const b = s.player.body;
+      if (seen < 0 && chasmInView(cam)) { seen = f; seenFeet = feetRow(s); }
+      let input: Partial<Held> = { right: mode === 'run' || f % 20 !== 19 };
+      if (seen >= 0 && f >= seen + delay && jumpAt < 0 && s.player.grounded) jumpAt = f;
+      if (jumpAt >= 0 && landed < 0 && f > jumpAt + 2 && s.player.grounded) landed = f;
+      if (jumpAt >= 0) {
+        if (after === 'forward') {
+          input = { right: true, jump: f - jumpAt < hold };
+          if (landed >= 0 && s.player.grounded && edge <= 0 && b.x + b.w >= CHASM.from * TILE - 2 && b.x < CHASM.from * TILE) edge = 40;
+          if (edge > 0) { input = { right: true, jump: true }; edge--; }
+        } else if (landed >= 0) input = {};
+        else if (f - jumpAt < hold) input = { right: true, jump: true };
+        else input = after === 'release' ? {} : { right: true };
+      }
+      events.push(...stepGame(s, sm.sample(held(input)), DEFAULT_TUNING, { x: cam.x, w: view.w }, STEP));
+      stepCamera(cam, s.player, view, levelPx, STEP);
+      if (after === 'forward' && standsAt(s, FLOOR) && midCol(s) > CHASM.to + 1) break;
+      if (after !== 'forward' && landed >= 0 && f > landed + 10 && s.player.grounded && Math.abs(b.vx) < 1) break;
+    }
+    return { s, events, seenFeet };
+  }
+
+  it('Review #5: wer beim Auftauchen springt, überlebt: rennend und gehend, kurz oder lang gehalten, in der Luft losgelassen, bis zur Landung rechts gehalten oder weiter nach vorn mit Sprung an der Kante, auch 0,1 und 0,2 s später', () => {
+    let runs = 0;
+    for (const mode of ['run', 'walk'] as const) {
+      for (const hold of [8, 20, 40]) {
+        for (const after of ['release', 'rightToLanding', 'forward'] as const) {
+          for (const delay of [0, 6, 12]) {
+            const { s, events, seenFeet } = jumpAtSight(mode, hold, after, delay);
+            const name = `${mode}, halten ${hold}, ${after}, ${delay} Bilder`;
+            runs++;
+            expect(seenFeet, `${name}: Absprung vom Dach`).toBeCloseTo(SHELF.feet, 5);
+            expect(has(events, 'death'), name).toBe(false);
+            if (after === 'forward') expect(standsAt(s, FLOOR) && midCol(s) > CHASM.to + 1, `${name}: drüben`).toBe(true);
+            else expect(s.player.grounded && midX(s) < CHASM.from * TILE + 4, `${name}: steht vor der Schlucht`).toBe(true);
+          }
+        }
+      }
+    }
+    expect(runs).toBe(54);
+  });
+
+  it('Bremsstelle: wer im Gehen vom Dach fällt und nach der Landung loslässt (auch 0,17 s später), bleibt vor der Schlucht; wer mit Renntempo fällt und dann loslässt, rutscht hinein', () => {
+    for (const delay of [0, 10]) {
       const { s, events } = ridgeRun('walk', 'releaseOnIce', delay);
       expect(has(events, 'death'), `gehend, ${delay}`).toBe(false);
       expect(standsAt(s, FLOOR) && midX(s) < CHASM.from * TILE + 4, `gehend, ${delay}: vor der Schlucht`).toBe(true);
@@ -814,10 +883,10 @@ describe('Level 2-4: langes Eis vor der Schlucht (Review #5)', () => {
     expect(has(ridgeRun('run', 'releaseOnIce', 0).events, 'death'), 'rennend').toBe(true);
   });
 
-  /** Rennt aus der Mulde am Ende des Eisgangs über die ganzen 14 Kacheln Eis (echte Kamera, 256 px): beim Auftauchen loslassen oder an der Kante springen. */
+  /** Rennt aus der Kammer über die Felsstufe und die ganzen 13 Kacheln Eis (echte Kamera, 256 px): beim Auftauchen loslassen oder an der Kante springen. */
   function caveRun(react: 'release' | 'jumpEdge', delay = 0) {
     const s = still();
-    placePlayer(s, DIP.from + 1, DIP.feet - 1);
+    placePlayer(s, DIP.to - 1, DIP.feet - 1);
     const view = { w: 256, h: VIEW_H };
     const cam = createCamera(s.player, view, levelPx);
     const sm = new InputSampler();
@@ -825,9 +894,9 @@ describe('Level 2-4: langes Eis vor der Schlucht (Review #5)', () => {
     let seen = -1, hopped = false, jumping = 0, vxAtEdge = 0;
     for (let f = 0; f < 900 && s.phase === 'playing'; f++) {
       const b = s.player.body;
-      if (seen < 0 && (CHASM.from + 1) * TILE <= cam.x + view.w) seen = f;
+      if (seen < 0 && chasmInView(cam)) seen = f;
       let input: Partial<Held> = { right: true };
-      if (!hopped && s.player.grounded && b.x + b.w >= (DIP.to + 1) * TILE - 3) { jumping = 14; hopped = true; } // aus der Mulde aufs Eis
+      if (!hopped && s.player.grounded && b.x + b.w >= SILL.from * TILE - 3) { jumping = 14; hopped = true; } // auf die Felsstufe
       if (react === 'release' && seen >= 0 && f >= seen + delay) input = {};
       if (react === 'jumpEdge' && hopped && jumping <= 0 && s.player.grounded && b.x + b.w >= CHASM.from * TILE - 2 && b.x < CHASM.from * TILE) { jumping = 40; vxAtEdge = b.vx; }
       if (jumping > 0) { input = { right: true, jump: true }; jumping--; }
@@ -839,7 +908,7 @@ describe('Level 2-4: langes Eis vor der Schlucht (Review #5)', () => {
     return { s, events, vxAtEdge };
   }
 
-  it('aus dem Eisgang mit Renntempo über das ganze lange Eis (die Schlucht war vom Dach aus schon zu sehen): wer beim Auftauchen loslässt (auch 0,4 s später), bleibt vor der Schlucht; wer an der Kante springt, kommt hinüber', () => {
+  it('aus der Kammer mit Renntempo über das ganze lange Eis (die Schlucht war vom Dach aus schon zu sehen): wer beim Auftauchen loslässt (auch 0,4 s später), bleibt vor der Schlucht; wer an der Kante springt, kommt hinüber', () => {
     for (const delay of [0, 12, 24]) {
       const { s, events } = caveRun('release', delay);
       expect(has(events, 'death'), `${delay}`).toBe(false);
@@ -852,22 +921,30 @@ describe('Level 2-4: langes Eis vor der Schlucht (Review #5)', () => {
   });
 });
 
-describe('Level 2-4: Enzian-Kiste am Ende des Eisgangs', () => {
-  it('die Mulde ist 3 breit und eine Reihe tiefer als das Eis, links geschlossen; die Kiste hängt an ihrem linken Ende direkt unter dem Dach, zwei Reihen über dem Muldenboden', () => {
-    for (let cx = DIP.from; cx <= DIP.to; cx++) {
-      expect(cellAt(cx, DIP.feet), `Muldenboden ${cx}`).toBe(Cell.Ground);
-      expect(solid(cx, FLOOR), `Mulde ${cx}`).toBe(false);
-      expect(solid(cx, SHELF.feet), `Dach über der Mulde ${cx}`).toBe(true);
+describe('Level 2-4: Enzian-Kiste in der Kammer unter dem Absatz', () => {
+  it('die Kammer liegt unter dem Absatz, links die Gratwand; die Mulde hat rechts eine Felsstufe auf Eishöhe, dahinter der Durchgang unter dem Pfeiler; die Kiste hängt drei Reihen über dem Muldenboden', () => {
+    for (let cx = CHAMBER.x0; cx <= CHAMBER.x1; cx++) {
+      expect(solid(cx, STEP_DOWN.feet), `Decke ${cx}`).toBe(true);
+      for (let cy = CHAMBER.top; cy < FLOOR; cy++) if (cx !== ENZIAN.cx || cy !== ENZIAN.cy) expect(solid(cx, cy), `frei ${cx},${cy}`).toBe(false);
     }
-    expect(cellAt(DIP.to + 1, FLOOR), 'rechts der Rand aus Eis').toBe(Cell.Ice);
-    expect(ENZIAN).toEqual({ cx: DIP.from, cy: SHELF.feet + 2 });
-    expect(DIP.feet - ENZIAN.cy).toBe(2);
+    for (let cy = RIDGE.feet; cy <= DIP.feet; cy++) expect(solid(CHAMBER.x0 - 1, cy), `Gratwand ${cy}`).toBe(true);
+    for (let cx = DIP.from; cx <= DIP.to; cx++) {
+      expect(solid(cx, FLOOR), `Mulde ${cx}`).toBe(false);
+      expect(cellAt(cx, DIP.feet), `Muldenboden ${cx}`).toBe(Cell.Ground);
+    }
+    for (let cx = SILL.from; cx <= SILL.to; cx++) expect(cellAt(cx, SILL.feet), `Felsstufe ${cx}`).toBe(Cell.Ground);
+    for (let cy = PILLAR.top; cy <= PILLAR.bottom; cy++) expect(solid(PILLAR.cx, cy), `Pfeiler ${cy}`).toBe(true);
+    for (let cy = PILLAR.bottom + 1; cy < FLOOR; cy++) expect(solid(PILLAR.cx, cy), `Durchgang ${cy}`).toBe(false);
+    expect(cellAt(PILLAR.cx, FLOOR), 'Eis im Durchgang').toBe(Cell.Ice);
+    expect(DIP.feet - ENZIAN.cy).toBe(3);
+    expect(ENZIAN.cx).toBeGreaterThanOrEqual(DIP.from); expect(ENZIAN.cx).toBeLessThanOrEqual(DIP.to);
+    expect(crates('enzian')).toEqual([ENZIAN]);
   });
 
   /** Öffnet die Enzian-Kiste mit einem Kopfstoß; liefert das Item. */
   function openEnzian(s: GameState, p: Play) {
     goTo(s, p, ENZIAN.cx);
-    p.step({ jump: true }, 6);
+    p.step({ jump: true }, 10);
     p.step({}, 40);
     const item = s.pickups.find((it) => it.kind === 'item')!;
     expect(item?.item).toBe('enzian');
@@ -880,7 +957,7 @@ describe('Level 2-4: Enzian-Kiste am Ende des Eisgangs', () => {
     const p = play(s);
     p.step({}, 2);
     const item = openEnzian(s, p);
-    placePlayer(s, DIP.to + 6, FLOOR - 1); // Kraxel geht zur Seite, damit er ihn nicht nimmt
+    placePlayer(s, TUBE.x0 + 2, TUBE.row); // Kraxel geht in den Eisgang, damit er ihn nicht nimmt
     for (let i = 0; i < 20 * 60; i++) {
       p.step({});
       expect(item.taken, `nach ${i} Schritten noch da`).toBe(false);
@@ -888,11 +965,11 @@ describe('Level 2-4: Enzian-Kiste am Ende des Eisgangs', () => {
     }
   });
 
-  it('Enzian-Sprint: aus der Mulde über das lange Eis und die Schlucht, die Eisstufen hinauf durch alle drei Pinguine, mit mindestens 0,5 s Enzian übrig', () => {
+  it('Enzian-Sprint: aus der Kammer über das lange Eis und die Schlucht, die Eisstufen hinauf durch alle drei Pinguine, mit mindestens 0,5 s Enzian übrig', () => {
     for (const viewW of [256, 416, 512]) {
       const s = createGame(L);
       s.rocks = [];
-      placePlayer(s, DIP.from + 1, DIP.feet - 1);
+      placePlayer(s, DIP.to - 3, DIP.feet - 1);
       const p = play(s, viewW, true);
       p.step({}, 5);
       const item = openEnzian(s, p);
@@ -921,10 +998,10 @@ describe('Level 2-4: Enzian-Kiste am Ende des Eisgangs', () => {
 });
 
 describe('Level 2-4: Eisstufen mit den Pinguinen 3 bis 5', () => {
-  it('drei Eisstufen, je 11 breit und 2 Kacheln höher als die vorige; auf jeder ein Pinguin, rechts in der Mitte; Stufe 3 endet an der Hochfläche, eine Kachel höher', () => {
+  it('drei Eisstufen, je 10 breit und 2 Kacheln höher als die vorige; auf jeder ein Pinguin weit rechts; Stufe 3 endet an der Hochfläche, eine Kachel höher', () => {
     let feet = FLOOR;
     for (const st of STEPS) {
-      expect(st.to - st.from + 1).toBe(11);
+      expect(st.to - st.from + 1).toBe(10);
       expect(feet - st.feet).toBe(2);
       feet = st.feet;
       for (let cx = st.from; cx <= st.to; cx++) expect(cellAt(cx, st.feet), `Eis ${cx}`).toBe(Cell.Ice);
@@ -1109,8 +1186,9 @@ describe('Level 2-4: Kamera', () => {
     }
     expect(inView(RIDGE.to, RIDGE.feet - 1, STEP_DOWN.from + 1, STEP_DOWN.feet, 256, HALF), 'vom Grat hinab auf den Absatz').toBe(true);
     expect(inView(STEP_DOWN.to, STEP_DOWN.feet - 1, SHELF.from + 1, SHELF.feet, 256, HALF), 'vom Absatz hinab aufs Dach').toBe(true);
-    expect(inView(SHELF.to, SHELF.feet - 1, SHELF.to + 3, FLOOR, 256, HALF), 'vom Dach hinab aufs Eis').toBe(true);
-    expect(inView(SHELF.to, SHELF.feet - 1, CHASM.to + 1, FLOOR, 256, HALF), 'vom Dach die Schlucht und ihr Ufer').toBe(true);
+    // Vom Dach liegt die Eisoberfläche mit ganzer Reihe im Bild (nicht nur ein Streifen), ebenso die Lücke der Schlucht und ihr Ufer.
+    expect(inView(SHELF.to, SHELF.feet - 1, SHELF.to + 2, FLOOR, 256), 'vom Dach hinab aufs Eis').toBe(true);
+    for (const cx of [CHASM.from, CHASM.to, CHASM.to + 1]) expect(inView(SHELF.to, SHELF.feet - 1, cx, FLOOR, 256), `vom Dach die Schlucht, Spalte ${cx}`).toBe(true);
     expect(inView(TABLE_1.to, TABLE_1.feet - 1, TABLE_1.to + 2, FLOOR, 256, HALF), 'vom Tisch 1 hinab').toBe(true);
     expect(inView(TABLE_2.to, TABLE_2.feet - 1, TABLE_2.to + 2, FLOOR, 256, HALF), 'vom Tisch 2 hinab').toBe(true);
   });
@@ -1182,8 +1260,9 @@ describe('Level 2-4: natürlicher Spieler', () => {
   }
 
   // Ab dem Steinmännchen (kein Ziel-Boden; begründet: die Eisstufen verlangen dreimal Warten auf einen Pinguin):
-  // - Schlucht (139–141): Er springt an der Kante des Dachs ab (vor ihm liegt die Tiefe) und landet mit Schwung auf dem Eis vor oder in der
-  //   Schlucht. Sie ist vom Dach aus zu sehen, bevor er aufs Eis kommt (Review #5).
+  // - Schlucht (139–141): Gehend mit 2–3 Kacheln Auslöse-Entfernung springt er an der Eiskante zu früh ab (ein Sprung aus dem Gehen trägt
+  //   etwa 4,2 Kacheln). Die Schlucht ist vom Dach aus mit ganzer Eisreihe zu sehen, bevor er aufs Eis kommt (Review #5); wer an der Kante
+  //   springt, kommt hinüber. Rennend kommt er hinüber (die Galerie hält seinen Sprung am Dachende kurz) und endet auf den Stufen.
   // - Stufen: Der Pinguin der Stufe rutscht ihm entgegen, sobald er oben ist; er ist von unten ganz zu sehen und wer unten wartet, hinaufspringt
   //   und ihn kommen lässt, überlebt (Technik-Test). Blind hinauf wird man jedes Mal getroffen (eigener Test).
   const ERLAUBT_S = ['Schlucht', 'Stufen', 'Spalte 2', 'ziel'];
@@ -1207,9 +1286,9 @@ describe('Level 2-4: natürlicher Spieler', () => {
 describe('Level 2-4: Weg von P bis Z', () => {
   it('Review #3: wer am Steinmännchen ohne Helm und ohne Item neu startet, kommt ohne Kisten bis ins Ziel', () => {
     const s = createGame(L, undefined, { special: 'crampons' });
-    s.rocks = [];
     s.checkpoint = 0;
-    respawn(s);
+    respawn(s); // legt Gegner, Zapfen und Kisten neu an: Gasse 2 läuft also mit
+    expect(s.rocks.length).toBe(ICICLES.length);
     expect([s.player.helm, s.player.special]).toEqual([false, null]);
     expect(Math.floor(midCol(s))).toBe(CHECKPOINT.cx);
     const p = play(s, 256, true);
