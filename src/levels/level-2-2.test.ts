@@ -18,12 +18,12 @@ import { DEFAULT_TUNING } from '../core/tuning.ts';
 import { Cell } from '../core/types.ts';
 import type { GameEvent, Held } from '../core/types.ts';
 import { LEVELS } from './index.ts';
-import { count, exitOf, feetRow, goTo, goToX, has, hopOver, jumpTo, levelKit, midCol, midX, nameOf, play, runAndJump, standsAt, toEdge, walkRight } from './level-kit.ts';
+import { count, exitOf, expectOutcomes, feetRow, goTo, goToX, has, hopOver, jumpTo, levelKit, midCol, midX, nameOf, play, runAndJump, standsAt, toEdge, walkRight } from './level-kit.ts';
 import type { Opts, Play } from './level-kit.ts';
 
 const L = parseLevel('2-2', LEVELS['2-2']);
 const G = TileGrid.fromLevel(L);
-const { cellAt, solid, calm, still, edelweiss, spawns, crates, rockAt, surface, pits, iceBefore, runUp } = levelKit(L, G);
+const { cellAt, solid, calm, still, edelweiss, spawns, crates, rockAt, surface, pits, iceBefore, runUp, variant, inView } = levelKit(L, G);
 
 // Stellen aus 2-2.txt als (Spalte, Reihe). „Füße“ meint die Reihe, auf deren Oberkante Kraxel steht.
 const FLOOR = 22;                                           // Grundboden: Start und Klamm
@@ -59,29 +59,6 @@ const GOAL = { cx: 213 };
 
 const platRight = (pl: PlatformState) => pl.x + pl.spec.width * TILE;
 const onPlat = (s: GameState, pl: PlatformState) => s.player.grounded && platformSupports(s.player.body, pl);
-/** Das Level mit geändertem Text: `cells` setzt Zellen, `start` versetzt P, `noLift` lässt die Plattform-Kopfzeile weg. */
-function variant(o: { cells?: Array<[number, number, string]>; start?: [number, number]; noLift?: boolean }): LevelData {
-  const lines = LEVELS['2-2'].split('\n');
-  const sep = lines.indexOf('---');
-  const set = (cx: number, cy: number, ch: string) => {
-    const r = lines[sep + 1 + cy]!;
-    lines[sep + 1 + cy] = r.slice(0, cx) + ch + r.slice(cx + 1);
-  };
-  for (const [cx, cy, ch] of o.cells ?? []) set(cx, cy, ch);
-  if (o.start) {
-    set(L.start.cx, L.start.cy, '.');
-    set(o.start[0], o.start[1], 'P');
-  }
-  let text = lines.join('\n');
-  if (o.noLift) {
-    const spec = L.platforms[LIFT]!;
-    const line = `plattform: ${spec.cx} ${spec.cy} ${spec.width} ${spec.axis} ${spec.travel} ${spec.speed} ${spec.art}\n`;
-    expect(text.includes(line), 'Kopfzeile des Lifts gefunden').toBe(true);
-    text = text.replace(line, '');
-  }
-  return parseLevel('2-2', text);
-}
-
 /** Hindernisse, über die gesprungen wird: Gruben ohne Lift und Mulden. `feet` ist die Absprunghöhe. */
 const OBSTACLES = [
   ...JUMP_PITS.map((p) => ({ ...p, kind: 'Grube', feet: surface(p.from - 1) })),
@@ -557,7 +534,7 @@ describe('Level 2-2: Steinlift', () => {
   });
 
   it('ohne den Lift kommt niemand vom Absatz auf die Hochfläche, auch nicht mit Anlauf, Kraxeln oder Steigeisen', () => {
-    const without = variant({ noLift: true });
+    const without = variant({ noPlatform: LIFT });
     let tries = 0, overChasm = 0;
     for (const start of [PLATEAU.from, PLATEAU.from + 2, PLATEAU.to - 2, PLATEAU.to]) {
       for (const run of [0, 8, 16, 30]) {
@@ -1195,30 +1172,6 @@ describe('Level 2-2: geheimer Weg durch den Kamin (Review #5)', () => {
 });
 
 describe('Level 2-2: Kamera', () => {
-  const levelPx = { w: L.width * TILE, h: L.height * TILE };
-  /**
-   * Geht Kraxel mit der echten Kamera (Bildbreite `w`) in Richtung `facing` an die Stelle (cx, cy) und bleibt dort stehen: der Kamera-Vorlauf
-   * stammt aus dem Lauf, wie im Spiel. Der Anlauf beginnt bis zu 4 Kacheln davor, soweit der Boden dort eben und frei ist; bei kürzerem
-   * Anlauf ist der Vorlauf kleiner als im Spiel, der Test also strenger. Liegt die Zelle (tx, ty) dann ganz im Bild und unter der Info-Leiste (12 px)?
-   */
-  function inView(cx: number, cy: number, tx: number, ty: number, w: number, facing: -1 | 1 = 1, minPx = TILE): boolean {
-    let back = 0;
-    while (back < 4) {
-      const c = cx - (back + 1) * facing;
-      if (!solid(c, cy + 1) || solid(c, cy) || solid(c, cy - 1)) break;
-      back++;
-    }
-    expect(back, `Anlauf vor Spalte ${cx}`).toBeGreaterThanOrEqual(1);
-    const s = still();
-    placePlayer(s, cx - back * facing, cy);
-    const p = play(s, w, true);
-    p.step({}, 5);
-    goTo(s, p, cx);
-    p.step({}, 120);
-    expect(Math.abs(midX(s) - (cx + 0.5) * TILE), `Kraxel steht an Spalte ${cx}`).toBeLessThanOrEqual(2);
-    const x = tx * TILE, y = ty * TILE, c = p.cam;
-    return x >= c.x && x + TILE <= c.x + w && y >= c.y + 12 && y + minPx <= c.y + VIEW_H;
-  }
   const LANDING_PX = TILE / 2;
 
   it('zeigt Edelweiß 1 vom Boden unter dem Nest und Edelweiß 2 vom Boden am Eiszahn, hochkant und quer', () => {
@@ -1240,9 +1193,9 @@ describe('Level 2-2: Kamera', () => {
   });
 
   it('von jeder Absprungstelle ist die Landestelle zu sehen (hochkant), auch die Stufen hinab in die Klamm', () => {
-    for (const o of OBSTACLES) expect(inView(o.from - 1, o.feet - 1, o.to + 2, o.feet, 256, 1, LANDING_PX), nameOf(o)).toBe(true);
-    expect(inView(LEDGE.to, LEDGE.feet - 1, STAIR.from + 1, STAIR.feet, 256, 1, LANDING_PX), 'Sims hinab auf die Stufe').toBe(true);
-    expect(inView(STAIR.to, STAIR.feet - 1, STAIR.to + 2, FLOOR, 256, 1, LANDING_PX), 'Stufe hinab in die Klamm').toBe(true);
+    for (const o of OBSTACLES) expect(inView(o.from - 1, o.feet - 1, o.to + 2, o.feet, 256, { minPx: LANDING_PX }), nameOf(o)).toBe(true);
+    expect(inView(LEDGE.to, LEDGE.feet - 1, STAIR.from + 1, STAIR.feet, 256, { minPx: LANDING_PX }), 'Sims hinab auf die Stufe').toBe(true);
+    expect(inView(STAIR.to, STAIR.feet - 1, STAIR.to + 2, FLOOR, 256, { minPx: LANDING_PX }), 'Stufe hinab in die Klamm').toBe(true);
   });
 
   it('von der Liftkante sieht man den Lift unten und oben und den Rand der Hochfläche, hochkant', () => {
@@ -1269,12 +1222,6 @@ describe('Level 2-2: natürlicher Spieler', () => {
   // Jede Variante endet an einer der erlaubten, einzeln begründeten Stellen (die Menge der erlaubten Ausgänge, keine Karte pro Variante):
   // - Grube A (17–18, 2 breit, auf Fels): Wer im Gehen 2,5 oder 3 Kacheln vor der Kante abspringt, springt zu kurz (ein Sprung aus dem Gehen
   //   trägt etwa 4,2 Kacheln). Die Grube ist vom Eisfleck davor voll zu sehen; wer an der Kante springt, kommt hinüber.
-  /** Prüft, dass jeder Ausgang erlaubt ist und mindestens `minZiel` Varianten am Ziel enden. */
-  function expectOutcomes(got: Record<string, string>, erlaubt: string[], minZiel = 0, minZeit = 0): void {
-    for (const [key, ende] of Object.entries(got)) expect(erlaubt, key).toContain(ende);
-    expect(Object.values(got).filter((v) => v === 'ziel').length, 'Varianten am Ziel').toBeGreaterThanOrEqual(minZiel);
-    expect(Object.values(got).filter((v) => v === 'zeit').length, 'Varianten, die sicher stehen bleiben').toBeGreaterThanOrEqual(minZeit);
-  }
   /** Ordnet einen Tod der Grube oder Mulde zu, in der er passiert ist; ein Stillstand heißt `zeit` mit der Stelle davor. */
   const where = (kachel: number) => {
     const pit = PITS.find((p) => kachel >= p.from - 1 && kachel <= p.to + 1);

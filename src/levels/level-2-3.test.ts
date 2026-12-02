@@ -22,7 +22,6 @@ import { createCamera, stepCamera } from '../core/camera.ts';
 import { platformSupports } from '../core/collide.ts';
 import { createGame, respawn, stepGame } from '../core/game.ts';
 import type { GameState } from '../core/game.ts';
-import type { EnemyState } from '../core/enemies.ts';
 import { TileGrid } from '../core/grid.ts';
 import { InputSampler } from '../core/input-frame.ts';
 import { parseLevel, validateLevel } from '../core/level.ts';
@@ -35,12 +34,12 @@ import { DEFAULT_TUNING } from '../core/tuning.ts';
 import { Cell } from '../core/types.ts';
 import type { GameEvent, Held } from '../core/types.ts';
 import { LEVELS } from './index.ts';
-import { count, exitOf, feetRow, goTo, goToX, has, hopOver, jumpTo, levelKit, midCol, midX, nameOf, play, standsAt, steer, toEdge, walkRight } from './level-kit.ts';
-import type { Play, Span } from './level-kit.ts';
+import { count, dodge, exitOf, expectOutcomes, feetRow, goTo, goToX, has, hopOver, jumpTo, levelKit, midCol, midX, nameOf, penguinOn, play, slideInView, standsAt, toEdge, walkRight } from './level-kit.ts';
+import type { Play } from './level-kit.ts';
 
 const L = parseLevel('2-3', LEVELS['2-3']);
 const G = TileGrid.fromLevel(L);
-const { cellAt, solid, calm, still, edelweiss, spawns, surface, pits, iceBefore, runUp } = levelKit(L, G);
+const { cellAt, solid, calm, still, edelweiss, spawns, surface, pits, iceBefore, runUp, variant, inView } = levelKit(L, G);
 
 // Stellen aus 2-3.txt als (Spalte, Reihe). „Füße“ meint die Reihe, auf deren Oberkante Kraxel steht.
 const FLOOR = 13;                                           // Grundboden der Spalte; dünnes Eis liegt in dieser Reihe, Eiswasser darunter
@@ -87,64 +86,12 @@ const platMid = (pl: PlatformState) => pl.x + (pl.spec.width * TILE) / 2;
 const platRight = (pl: PlatformState) => pl.x + pl.spec.width * TILE;
 const onPlat = (s: GameState, pl: PlatformState) => s.player.grounded && platformSupports(s.player.body, pl);
 const maxCrack = (s: GameState) => Math.max(0, ...s.thinIce.cells.map((k) => s.thinIce.progress[k]!));
-const penguinOn = (s: GameState, t: Span) => s.enemies.find((e) => e.kind === 'penguin' && e.body.x >= t.from * TILE - 1 && e.body.x < (t.to + 1) * TILE)!;
-const enemyMid = (e: EnemyState) => e.body.x + e.body.w / 2;
-
-/** Das Level mit geändertem Text: `cells` setzt Zellen, `start` versetzt P, `noPlatform` lässt die Kopfzeile dieser Steinplatte weg. */
-function variant(o: { cells?: Array<[number, number, string]>; start?: [number, number]; noPlatform?: number }): LevelData {
-  const lines = LEVELS['2-3'].split('\n');
-  const sep = lines.indexOf('---');
-  const set = (cx: number, cy: number, ch: string) => {
-    const r = lines[sep + 1 + cy]!;
-    lines[sep + 1 + cy] = r.slice(0, cx) + ch + r.slice(cx + 1);
-  };
-  for (const [cx, cy, ch] of o.cells ?? []) set(cx, cy, ch);
-  if (o.start) {
-    set(L.start.cx, L.start.cy, '.');
-    set(o.start[0], o.start[1], 'P');
-  }
-  let text = lines.join('\n');
-  if (o.noPlatform !== undefined) {
-    const spec = L.platforms[o.noPlatform]!;
-    const line = `plattform: ${spec.cx} ${spec.cy} ${spec.width} ${spec.axis} ${spec.travel} ${spec.speed} ${spec.art}\n`;
-    expect(text.includes(line), 'Kopfzeile der Platte gefunden').toBe(true);
-    text = text.replace(line, '');
-  }
-  return parseLevel('2-3', text);
-}
 
 /** Hindernisse, über die gesprungen wird: Gruben ohne Eis und Gefährt und die Mulde. `feet` ist die Absprunghöhe. */
 const OBSTACLES = [
   ...JUMP_PITS.map((p) => ({ ...p, kind: 'Grube', feet: FLOOR })),
   { from: TROUGH.from, to: TROUGH.to, kind: 'Mulde', feet: TROUGH.rim },
 ].sort((a, b) => a.from - b.from);
-
-/**
- * Steht (oder bremst auf Eis) bei `x` und springt senkrecht, sobald der Pinguin `e` rutschend auf Kraxel zukommt und nah ist; so lange,
- * bis der Pinguin nicht mehr lebt (er rutscht hinter Kraxel ins Eiswasser).
- */
-function dodge(s: GameState, p: Play, e: EnemyState, x: number, max = 900, check?: () => void): void {
-  for (let i = 0; i < max && e.alive && s.phase === 'playing'; i++) {
-    const dx = enemyMid(e) - midX(s);
-    const coming = e.mode === 'slide' && Math.sign(e.body.vx) === -Math.sign(dx) && Math.abs(dx) < 56;
-    if (coming && s.player.grounded) for (let k = 0; k < 20; k++) { p.step({ jump: true }); check?.(); }
-    else { p.step(steer(s, x)); check?.(); }
-  }
-}
-/** Liefert eine Prüfung für `dodge`: Beginnt ein Pinguin zu rutschen, liegt er ganz im Bild. Zählt die geprüften Rutscher. */
-function slideInView(s: GameState, p: Play, viewW: number) {
-  const seen = { n: 0 };
-  let last = 0;
-  const check = () => {
-    for (const ev of p.events.slice(last)) {
-      if (ev.type !== 'penguinSlide') continue;
-      seen.n++;
-      expect(ev.x - 7 >= p.cam.x && ev.x + 7 <= p.cam.x + viewW, `Pinguin bei ${ev.x} rutscht im Bild (Kamera ${p.cam.x}–${p.cam.x + viewW})`).toBe(true);
-    }
-    last = p.events.length;
-  };
-  return { check, seen };
-}
 
 /** Springt aus dem Stand voll auf eine Stufe rechts: an die Wand, dann hinauf auf die Fläche dahinter. */
 function stepUp(s: GameState, p: Play, wallX: number, feet: number): void {
@@ -374,7 +321,7 @@ describe('Level 2-3: Kette (a) mit Pinguin 1', () => {
         const p = play(s, viewW, true);
         p.step({}, 2 + wait * 60);
         const e = penguinOn(s, TABLE_1);
-        const view = slideInView(s, p, viewW);
+        const view = slideInView(p, viewW);
         dodge(s, p, e, (WAIT_A.to + 1) * TILE - 7, 1200, view.check);
         const name = `nach ${wait} s, Bild ${viewW}`;
         expect(view.seen.n, `${name}: er ist gerutscht, im Bild`).toBeGreaterThanOrEqual(1);
@@ -791,7 +738,7 @@ describe('Level 2-3: freie Pinguine auf Eis', () => {
         p.step({}, 2 + Math.round(wait * 60));
         hopOver(s, p, PIT_C, 0);
         const e = penguinOn(s, { from: PIT_C.to, to: TABLE_2.to });
-        const view = slideInView(s, p, viewW);
+        const view = slideInView(p, viewW);
         dodge(s, p, e, (ICE_C.from + 2.5) * TILE, 1200, view.check);
         const name = `nach ${wait} s, Bild ${viewW}`;
         expect(view.seen.n, `${name}: er ist gerutscht, im Bild`).toBeGreaterThanOrEqual(1);
@@ -994,66 +941,37 @@ describe('Level 2-3: Gruben', () => {
 });
 
 describe('Level 2-3: Kamera', () => {
-  /**
-   * Geht Kraxel mit der echten Kamera (Bildbreite `w`) an die Stelle (cx, cy) und bleibt stehen; der Anlauf beginnt bis zu 4 Kacheln davor,
-   * soweit der Boden eben und frei ist. Liegt die Zelle (tx, ty) dann im Bild und unter der Info-Leiste (12 px)?
-   */
-  function inView(cx: number, cy: number, tx: number, ty: number, w: number, minPx = TILE): boolean {
-    let back = 0;
-    while (back < 4) {
-      const c = cx - (back + 1);
-      if (!solid(c, cy + 1) || solid(c, cy) || solid(c, cy - 1)) break;
-      back++;
-    }
-    expect(back, `Anlauf vor Spalte ${cx}`).toBeGreaterThanOrEqual(1);
-    const s = still();
-    s.platforms = [];
-    placePlayer(s, cx - back, cy);
-    const p = play(s, w, true);
-    p.step({}, 5);
-    goTo(s, p, cx);
-    p.step({}, 120);
-    expect(Math.abs(midX(s) - (cx + 0.5) * TILE), `Kraxel steht an Spalte ${cx}`).toBeLessThanOrEqual(2);
-    const x = tx * TILE, y = ty * TILE, c = p.cam;
-    return x >= c.x && x + TILE <= c.x + w && y >= c.y + 12 && y + minPx <= c.y + VIEW_H;
-  }
-
   it('von jeder Absprungstelle ist die Landestelle zu sehen (hochkant), auch die Stufen hinab', () => {
-    for (const o of OBSTACLES) expect(inView(o.from - 1, o.feet - 1, o.to + 2, o.feet, 256, TILE / 2), nameOf(o)).toBe(true);
-    expect(inView(TABLE_1.to, TABLE_1.feet - 1, TABLE_1.to + 2, FLOOR, 256, TILE / 2), 'vom Tisch hinab').toBe(true);
-    expect(inView(PLATEAU.to, PLATEAU.feet - 1, PLATEAU.to + 2, FLOOR, 256, TILE / 2), 'von der Hochfläche hinab').toBe(true);
-    expect(inView(SHAFT.from - 1, PLATEAU.feet - 1, SHAFT.to + 2, PLATEAU.feet, 256, TILE / 2), 'über das Kellerloch').toBe(true);
+    for (const o of OBSTACLES) expect(inView(o.from - 1, o.feet - 1, o.to + 2, o.feet, 256, { minPx: TILE / 2, platforms: false }), nameOf(o)).toBe(true);
+    expect(inView(TABLE_1.to, TABLE_1.feet - 1, TABLE_1.to + 2, FLOOR, 256, { minPx: TILE / 2, platforms: false }), 'vom Tisch hinab').toBe(true);
+    expect(inView(PLATEAU.to, PLATEAU.feet - 1, PLATEAU.to + 2, FLOOR, 256, { minPx: TILE / 2, platforms: false }), 'von der Hochfläche hinab').toBe(true);
+    expect(inView(SHAFT.from - 1, PLATEAU.feet - 1, SHAFT.to + 2, PLATEAU.feet, 256, { minPx: TILE / 2, platforms: false }), 'über das Kellerloch').toBe(true);
   });
 
   it('zeigt Edelweiß 1 von der Hochfläche neben dem Loch und Edelweiß 2 vom Boden am Serac, hochkant und quer', () => {
     for (const w of [256, 416]) {
-      expect(inView(SERAC.x0 - 2, PLATEAU.feet - 1, edelweiss(1).cx, edelweiss(1).cy, w), `E2, Bild ${w}`).toBe(true);
+      expect(inView(SERAC.x0 - 2, PLATEAU.feet - 1, edelweiss(1).cx, edelweiss(1).cy, w, { platforms: false }), `E2, Bild ${w}`).toBe(true);
     }
-    expect(inView(NOOK.from + 2, FLOOR - 1, edelweiss(0).cx, edelweiss(0).cy, 256), 'E1 aus der Sackgasse').toBe(true);
+    expect(inView(NOOK.from + 2, FLOOR - 1, edelweiss(0).cx, edelweiss(0).cy, 256, { platforms: false }), 'E1 aus der Sackgasse').toBe(true);
   });
 
   // Die freien Pinguine: In den Technik-Tests (Kette (a), Pinguin 2) liegt jeder Pinguin ganz im Bild, wenn er zu rutschen beginnt.
   it('vom Warteplatz ist der Pinguin auf der linken Tischhälfte zu sehen, und vom Mulden-Rand die ganze Mulde (hochkant)', () => {
-    for (let cx = TABLE_1.from; cx <= TABLE_1.from + 2; cx++) expect(inView(WAIT_A.to, FLOOR - 1, cx, TABLE_1.feet - 1, 256), `Tisch 1, ${cx}`).toBe(true);
-    for (let cx = TROUGH.from; cx <= TROUGH.to; cx++) expect(inView(TROUGH.from - 1, TROUGH.rim - 1, cx, TROUGH.rim, 256), `Mulde, ${cx}`).toBe(true);
+    for (let cx = TABLE_1.from; cx <= TABLE_1.from + 2; cx++) expect(inView(WAIT_A.to, FLOOR - 1, cx, TABLE_1.feet - 1, 256, { platforms: false }), `Tisch 1, ${cx}`).toBe(true);
+    for (let cx = TROUGH.from; cx <= TROUGH.to; cx++) expect(inView(TROUGH.from - 1, TROUGH.rim - 1, cx, TROUGH.rim, 256, { platforms: false }), `Mulde, ${cx}`).toBe(true);
   });
 
   it('vom Warteplatz der Fähre sieht man die ganze Fährlücke und das Ufer, von der Schelfkante den Lift unten und oben und die Lippe des Hochufers (hochkant)', () => {
-    for (let cx = FERRY_GAP.from; cx <= FERRY_GAP.from + 3; cx++) expect(inView(WAIT_B.to, FLOOR - 1, cx, FLOOR, 256), `Fähre vor dem Warteplatz, ${cx}`).toBe(true);
+    for (let cx = FERRY_GAP.from; cx <= FERRY_GAP.from + 3; cx++) expect(inView(WAIT_B.to, FLOOR - 1, cx, FLOOR, 256, { platforms: false }), `Fähre vor dem Warteplatz, ${cx}`).toBe(true);
     const lift = L.platforms[LIFT]!;
-    for (const cy of [lift.cy, lift.cy + lift.travel]) expect(inView(SHELF.to, FLOOR - 1, lift.cx + 1, cy, 256), `Lift in Reihe ${cy}`).toBe(true);
-    expect(inView(SHELF.to, FLOOR - 1, LIP.cx, LIP.cy, 256), 'die Lippe des Hochufers').toBe(true);
+    for (const cy of [lift.cy, lift.cy + lift.travel]) expect(inView(SHELF.to, FLOOR - 1, lift.cx + 1, cy, 256, { platforms: false }), `Lift in Reihe ${cy}`).toBe(true);
+    expect(inView(SHELF.to, FLOOR - 1, LIP.cx, LIP.cy, 256, { platforms: false }), 'die Lippe des Hochufers').toBe(true);
   });
 });
 
 describe('Level 2-3: natürlicher Spieler', () => {
   // Er hält rechts und springt voll, sobald ein Hindernis 0,5–3 Kacheln vor ihm liegt (auch dünnes Eis); er wartet nicht, kraxelt nicht und
   // reagiert nicht auf Gegner. Jede Variante endet an einer der erlaubten, einzeln begründeten Stellen (erlaubte Menge, keine Karte):
-  /** Prüft, dass jeder Ausgang erlaubt ist und mindestens `minZiel` Varianten am Ziel enden. */
-  function expectOutcomes(got: Record<string, string>, erlaubt: string[], minZiel = 0): void {
-    for (const [key, ende] of Object.entries(got)) expect(erlaubt, key).toContain(ende);
-    expect(Object.values(got).filter((v) => v === 'ziel').length, 'Varianten am Ziel').toBeGreaterThanOrEqual(minZiel);
-  }
   /** Ordnet ein Ende der Stelle zu, an der es passiert ist. */
   const where = (kachel: number) => {
     if (kachel >= PIT_A.from - 1 && kachel < WAIT_A.from) return nameOf(PIT_A);

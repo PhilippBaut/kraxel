@@ -1,18 +1,23 @@
-// Nur für Tests: gemeinsames Werkzeug der Level-Tests (2-1, 2-2, …): Raster-Abfragen, Spielen mit echtem Eingabe-Takt und Kamera,
-// gesteuertes Gehen und Springen. Wird nur von *.test.ts benutzt, nie vom Spiel selbst.
+// Nur für Tests: gemeinsames Werkzeug der Level-Tests (2-1, 2-2, …): Raster-Abfragen, Level-Varianten, Spielen mit echtem Eingabe-Takt
+// und Kamera, Sichtprüfung, gesteuertes Gehen und Springen, Ausweichen vor Pinguinen und die Auswertung des natürlichen Spielers.
+// Wird nur von *.test.ts benutzt, nie vom Spiel selbst.
+import { expect } from 'vitest';
 import { STEP, TILE, VIEW_H } from '../config.ts';
 import { createCamera, stepCamera } from '../core/camera.ts';
+import type { EnemyState } from '../core/enemies.ts';
 import { createGame, stepGame } from '../core/game.ts';
 import type { GameState } from '../core/game.ts';
 import type { TileGrid } from '../core/grid.ts';
 import { InputSampler } from '../core/input-frame.ts';
+import { parseLevel } from '../core/level.ts';
 import type { LevelData } from '../core/level.ts';
 import type { FallingRock } from '../core/rockfall.ts';
 import { ICE_SKID_MUL, onIce } from '../core/player.ts';
-import { held } from '../core/test-helpers.ts';
+import { held, placePlayer } from '../core/test-helpers.ts';
 import { DEFAULT_TUNING } from '../core/tuning.ts';
 import { Cell } from '../core/types.ts';
 import type { GameEvent, Held, SpecialItem } from '../core/types.ts';
+import { LEVELS } from './index.ts';
 
 export type Opts = { helm?: boolean; special?: SpecialItem | null };
 export type Span = { from: number; to: number };
@@ -81,7 +86,55 @@ export function levelKit(L: LevelData, G: TileGrid) {
     while (start > o.from - max && surface(start - 1) === top && !solid(start - 1, top - 1) && !solid(start - 1, top - 2)) start--;
     return start;
   }
-  return { cellAt, solid, calm, still, edelweiss, spawns, crates, rockAt, surface, pits, iceBefore, runUp };
+  /** Das Level mit geändertem Text: `cells` setzt Zellen, `start` versetzt P, `noPlatform` lässt die Kopfzeile dieser bewegten Plattform weg. */
+  function variant(o: { cells?: Array<[number, number, string]>; start?: [number, number]; noPlatform?: number }): LevelData {
+    const lines = LEVELS[L.id]!.split('\n');
+    const sep = lines.indexOf('---');
+    const set = (cx: number, cy: number, ch: string) => {
+      const r = lines[sep + 1 + cy]!;
+      lines[sep + 1 + cy] = r.slice(0, cx) + ch + r.slice(cx + 1);
+    };
+    for (const [cx, cy, ch] of o.cells ?? []) set(cx, cy, ch);
+    if (o.start) {
+      set(L.start.cx, L.start.cy, '.');
+      set(o.start[0], o.start[1], 'P');
+    }
+    let text = lines.join('\n');
+    if (o.noPlatform !== undefined) {
+      const spec = L.platforms[o.noPlatform]!;
+      const line = `plattform: ${spec.cx} ${spec.cy} ${spec.width} ${spec.axis} ${spec.travel} ${spec.speed} ${spec.art}\n`;
+      expect(text.includes(line), 'Kopfzeile der Plattform gefunden').toBe(true);
+      text = text.replace(line, '');
+    }
+    return parseLevel(L.id, text);
+  }
+  /**
+   * Geht Kraxel mit der echten Kamera (Bildbreite `w`) in Richtung `facing` an die Stelle (cx, cy) und bleibt dort stehen: der Kamera-Vorlauf
+   * stammt aus dem Lauf, wie im Spiel. Der Anlauf beginnt bis zu 4 Kacheln davor, soweit der Boden dort eben und frei ist; bei kürzerem
+   * Anlauf ist der Vorlauf kleiner als im Spiel, der Test also strenger. Liegt die Zelle (tx, ty) dann ganz im Bild (mindestens `minPx`
+   * hoch) und unter der Info-Leiste (12 px)? `platforms: false` nimmt die bewegten Plattformen heraus.
+   */
+  function inView(cx: number, cy: number, tx: number, ty: number, w: number, o: { facing?: -1 | 1; minPx?: number; platforms?: boolean } = {}): boolean {
+    const facing = o.facing ?? 1, minPx = o.minPx ?? TILE;
+    let back = 0;
+    while (back < 4) {
+      const c = cx - (back + 1) * facing;
+      if (!solid(c, cy + 1) || solid(c, cy) || solid(c, cy - 1)) break;
+      back++;
+    }
+    expect(back, `Anlauf vor Spalte ${cx}`).toBeGreaterThanOrEqual(1);
+    const s = still();
+    if (o.platforms === false) s.platforms = [];
+    placePlayer(s, cx - back * facing, cy);
+    const p = play(s, w, true);
+    p.step({}, 5);
+    goTo(s, p, cx);
+    p.step({}, 120);
+    expect(Math.abs(midX(s) - (cx + 0.5) * TILE), `Kraxel steht an Spalte ${cx}`).toBeLessThanOrEqual(2);
+    const x = tx * TILE, y = ty * TILE, c = p.cam;
+    return x >= c.x && x + TILE <= c.x + w && y >= c.y + 12 && y + minPx <= c.y + VIEW_H;
+  }
+  return { cellAt, solid, calm, still, edelweiss, spawns, crates, rockAt, surface, pits, iceBefore, runUp, variant, inView };
 }
 
 /**
@@ -180,4 +233,47 @@ export function hopOver(s: GameState, p: Play, o: Span, wait = 20): void {
   toEdge(s, p, o.from - 1);
   p.step({}, wait);
   jumpTo(s, p, () => (o.to + 2.5) * TILE);
+}
+
+/** Körpermitte eines Gegners (px). */
+export const enemyMid = (e: EnemyState) => e.body.x + e.body.w / 2;
+/** Der Pinguin, der zwischen den Spalten `t.from` und `t.to` steht (linke Körperkante). */
+export const penguinOn = (s: GameState, t: Span) => s.enemies.find((e) => e.kind === 'penguin' && e.body.x >= t.from * TILE - 1 && e.body.x < (t.to + 1) * TILE)!;
+
+/**
+ * Steht (oder bremst auf Eis) bei `x` und springt senkrecht, sobald der Pinguin `e` rutschend auf Kraxel zukommt und nah ist. Das geht so
+ * lange, bis der Pinguin nicht mehr lebt (er rutscht hinter Kraxel ins Eiswasser) oder ausgerutscht hinter Kraxel liegt.
+ */
+export function dodge(s: GameState, p: Play, e: EnemyState, x: number, max = 900, check?: () => void): void {
+  for (let i = 0; i < max && e.alive && s.phase === 'playing'; i++) {
+    const dx = enemyMid(e) - midX(s);
+    if (e.mode !== 'slide' && dx < -24) return; // vorbei und ausgerutscht: liegt hinter Kraxel
+    const coming = e.mode === 'slide' && Math.sign(e.body.vx) === -Math.sign(dx) && Math.abs(dx) < 56;
+    if (coming && s.player.grounded) for (let k = 0; k < 20; k++) { p.step({ jump: true }); check?.(); }
+    else { p.step(steer(s, x)); check?.(); }
+  }
+}
+/** Liefert eine Prüfung für `dodge`: Beginnt ein Pinguin zu rutschen, liegt er ganz im Bild. Zählt die geprüften Rutscher. */
+export function slideInView(p: Play, viewW: number) {
+  const seen = { n: 0 };
+  let last = 0;
+  const check = () => {
+    for (const ev of p.events.slice(last)) {
+      if (ev.type !== 'penguinSlide') continue;
+      seen.n++;
+      expect(ev.x - 7 >= p.cam.x && ev.x + 7 <= p.cam.x + viewW, `Pinguin bei ${ev.x} rutscht im Bild (Kamera ${p.cam.x}–${p.cam.x + viewW})`).toBe(true);
+    }
+    last = p.events.length;
+  };
+  return { check, seen };
+}
+
+/**
+ * Natürlicher Spieler: prüft, dass jeder Ausgang erlaubt ist (erlaubte Menge, keine Karte je Variante), mindestens `minZiel` Varianten am Ziel
+ * enden und mindestens `minZeit` Varianten sicher stehen bleiben (`zeit`).
+ */
+export function expectOutcomes(got: Record<string, string>, erlaubt: string[], minZiel = 0, minZeit = 0): void {
+  for (const [key, ende] of Object.entries(got)) expect(erlaubt, key).toContain(ende);
+  expect(Object.values(got).filter((v) => v === 'ziel').length, 'Varianten am Ziel').toBeGreaterThanOrEqual(minZiel);
+  expect(Object.values(got).filter((v) => v === 'zeit').length, 'Varianten, die sicher stehen bleiben').toBeGreaterThanOrEqual(minZeit);
 }
