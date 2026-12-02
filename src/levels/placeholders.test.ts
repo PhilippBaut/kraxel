@@ -1,5 +1,5 @@
-// Platzhalter-Level 2-4 und 2-F: gültig, kurz, mit Eis, beim Gipfelkreuz endbar.
-// 2-1, 2-2 und 2-3 sind inzwischen echte Level (eigene Tests in level-2-1.test.ts, level-2-2.test.ts und level-2-3.test.ts).
+// Platzhalter-Level 2-F: gültig, kurz, mit Eis, beim Gipfelkreuz endbar.
+// 2-1 bis 2-4 sind inzwischen echte Level (eigene Tests in level-2-1.test.ts bis level-2-4.test.ts).
 import { describe, expect, it } from 'vitest';
 import { createGame, stepGame } from '../core/game.ts';
 import { STEP, TILE } from '../config.ts';
@@ -11,7 +11,7 @@ import { natuerlicherSpieler, runGame } from '../core/test-helpers.ts';
 import type { GameEvent, Held } from '../core/types.ts';
 import { LEVELS } from './index.ts';
 
-const IDS = ['2-4', '2-F'];
+const IDS = ['2-F'];
 const rows = (id: string) => LEVELS[id].split('\n').slice(LEVELS[id].split('\n').indexOf('---') + 1);
 
 describe('Platzhalter-Level', () => {
@@ -69,7 +69,7 @@ describe('Platzhalter-Level', () => {
         }
       }
     }
-    expect(n).toBe(24);
+    expect(n).toBe(12);
     expect(fehler).toEqual([]);
   });
 
@@ -97,18 +97,5 @@ describe('Platzhalter-Level', () => {
       }
       expect([id, losgelassen, tot]).toEqual([id, true, false]);
     }
-  });
-
-  it('2-4: vor der Grube höchstens 6 Eiskacheln, hinter der Grube ein Landeplatz vor der Wand', () => {
-    const l = parseLevel('2-4', LEVELS['2-4']);
-    const reihe = 11;
-    const gruben = [...Array(l.width).keys()].filter((x) => l.cells[reihe * l.width + x] === Cell.Empty);
-    expect(gruben.length).toBeGreaterThan(0);
-    let eis = 0;
-    for (let x = gruben[0]! - 1; x >= 0 && l.cells[reihe * l.width + x] === Cell.Ice; x--) eis++;
-    expect(eis).toBeLessThanOrEqual(6);
-    const hinten = gruben[gruben.length - 1]! + 1;
-    const wand = [...Array(l.width).keys()].find((x) => x > hinten && l.cells[(reihe - 1) * l.width + x] !== Cell.Empty)!;
-    expect(wand - hinten).toBeGreaterThanOrEqual(1);
   });
 });

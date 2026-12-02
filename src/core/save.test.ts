@@ -200,8 +200,8 @@ describe('Speicherstand: Versionsliste LEVEL_REVS', () => {
   const stand = (extra: Record<string, unknown> = {}) => ({ ...defaultSave(), levels: { '1-1': rec(60), '1-F': rec(300), 'x-1': rec(7) }, levelRevs: { '1-F': 1 }, ...extra });
   const laden = (d: unknown, revs?: Readonly<Record<string, number>>) => loadSave({ getItem: () => JSON.stringify(d), setItem: () => {} }, revs);
 
-  it('die Tabelle enthält 1-F, 2-1, 2-2 und 2-3', () => {
-    expect(LEVEL_REVS).toEqual({ '1-F': 1, '2-1': 1, '2-2': 1, '2-3': 1 });
+  it('die Tabelle enthält 1-F, 2-1, 2-2, 2-3 und 2-4', () => {
+    expect(LEVEL_REVS).toEqual({ '1-F': 1, '2-1': 1, '2-2': 1, '2-3': 1, '2-4': 1 });
   });
   it('ein alter x-1-Eintrag ohne Fassung geht verloren, alles andere bleibt', () => {
     const d = laden(stand(), FAKE);
@@ -285,5 +285,23 @@ describe('Speicherstand: Fassung von 2-3 (echtes Level statt Platzhalter)', () =
   it('ein Stand mit 2-3-Eintrag in Fassung 1 behält ihn', () => {
     const d = laden(stand({ '1-F': 1, '2-1': 1, '2-2': 1, '2-3': 1 }));
     expect(d.levels['2-3']).toEqual(rec(5));
+  });
+});
+
+describe('Speicherstand: Fassung von 2-4 (echtes Level statt Platzhalter)', () => {
+  const rec = (bestTime: number | null) => ({ bestTime, edelweiss: [false, false, false], completed: true, exits: { normal: true, secret: false } });
+  const stand = (levelRevs: Record<string, number>) => ({ ...defaultSave(), levels: { '1-1': rec(60), '2-3': rec(120), '2-4': rec(4) }, levelRevs });
+  const laden = (d: unknown) => loadSave({ getItem: () => JSON.stringify(d), setItem: () => {} });
+
+  it('ein Stand mit 2-4-Eintrag ohne Fassung verliert ihn; 1-1 und 2-3 bleiben', () => {
+    const d = laden(stand({ '1-F': 1, '2-1': 1, '2-2': 1, '2-3': 1 }));
+    expect(d.levels['2-4']).toBeUndefined();
+    expect(d.levels['1-1']).toEqual(rec(60));
+    expect(d.levels['2-3']).toEqual(rec(120));
+    expect(d.levelRevs['2-4']).toBe(1);
+  });
+  it('ein Stand mit 2-4-Eintrag in Fassung 1 behält ihn', () => {
+    const d = laden(stand({ '1-F': 1, '2-1': 1, '2-2': 1, '2-3': 1, '2-4': 1 }));
+    expect(d.levels['2-4']).toEqual(rec(4));
   });
 });
