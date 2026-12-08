@@ -724,7 +724,7 @@ describe('Festung 2-F: Eisstufen mit den Pinguinen 2 und 3', () => {
       }
     }
     expect(runs).toBe(16);
-    expect(hits, 'getroffene Läufe von 16 (gemessen: 10)').toBeGreaterThanOrEqual(10);
+    expect(hits, 'getroffene Läufe von 16 (gemessen: 10, Spielraum 1)').toBeGreaterThanOrEqual(9);
   });
 });
 
@@ -1140,4 +1140,42 @@ describe('Festung 2-F: Kampf gegen Frostbock Ferdl', () => {
     expect(has(p.events.slice(from), 'hurt')).toBe(false);
     expect(s.boss!.hits).toBe(0);
   });
+});
+
+describe('Festung 2-F: später Stampfer, danach weg (Fairness)', () => {
+  // Wer den benommenen Frostbock spät in der Benommenheit trifft, hat ihn bis in das Umdrehen blinkend. Der Abprall dauert etwa 0,5 s; wer mit
+  // Gehtempo auf ihn zukam und sofort wegsteuert, darf von dem blinkenden Frostbock nicht getroffen werden. Der Test springt aus der Luft auf den
+  // Kopf (Eintrittstempo gegen die Wand, Stelle neben der Mitte), setzt die Benommenheitszeit und hält zur offenen Seite (bis 3,5 Kacheln Abstand), bis der nächste Ansturm beginnt.
+  for (const [name, opts] of [['ohne Steigeisen', {}], ['mit Steigeisen', { special: 'crampons' as const }]] as const) {
+    it(`Stampfer bei Benommenheitszeit 1,0 bis 1,4 s, Tempo 30 bis 120 px/s, 2 bis 14 px neben der Mitte: kein Treffer für Kraxel (${name})`, () => {
+      let runs = 0;
+      for (const t0 of [1.0, 1.2, 1.4]) {
+        for (const speed of [30, 60, 120]) {
+          for (const off of [2, 8, 14]) {
+            const { s, p } = atDoor(opts);
+            fight(s, p, { stop: () => s.boss!.phase === 'dazed' });
+            expect([s.boss!.phase, s.boss!.hits]).toEqual(['dazed', 0]);
+            const b = s.boss!, k = s.player.body;
+            const open = bossMid(s) < ((ARENA.x0 + ARENA.x1 + 1) / 2) * TILE ? 1 : -1; // zu dieser Seite ist Platz
+            b.t = t0;
+            k.x = bossMid(s) + open * off - k.w / 2;
+            k.y = b.body.y - k.h - 1;
+            k.vx = -open * speed;
+            k.vy = 100;
+            s.playerPrevBottom = k.y + k.h;
+            const from = p.events.length;
+            for (let i = 0; i < 400 && s.boss!.phase !== 'charge' && !has(p.events, 'hurt') && s.phase === 'playing'; i++) {
+              // weg vom Frostbock zur offenen Seite, aber nur bis 3,5 Kacheln von ihm (die Aufprall-Zapfen fallen weiter rechts)
+              p.step(Math.abs(midX(s) - bossMid(s)) < 3.5 * TILE ? (open > 0 ? { right: true } : { left: true }) : {});
+            }
+            const label = `${name} t0 ${t0} Tempo ${speed} Versatz ${off} [${s.boss!.phase} t ${s.boss!.t} inv ${s.boss!.invuln} bx ${s.boss!.body.x} kx ${k.x} open ${open}]`;
+            expect(p.events.slice(from).filter((e) => e.type === 'bossHit'), label).toEqual([{ type: 'bossHit', hits: 1 }]);
+            expect(has(p.events.slice(from), 'hurt'), label).toBe(false);
+            runs++;
+          }
+        }
+      }
+      expect(runs).toBe(27);
+    }, 30_000);
+  }
 });

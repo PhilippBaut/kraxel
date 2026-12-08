@@ -19,6 +19,8 @@ export const FROST_CHARGE_STEP = 1.5;
 /** Benommen: so lange (s) ist der Frostbock verwundbar. */
 export const FROST_STUN = 1.5;
 export const FROST_TURN = 0.4;
+/** Am Anfang von `turn` tut Berührung noch nicht weh (s): Kraxel kann im benommenen Körper stehen und sich lösen (wie `BOSS_THROW_GRACE`). */
+export const FROST_TURN_GRACE = 0.2;
 /** So viele Zapfen löst jeder Aufprall aus. */
 export const FROST_ICICLES = 2;
 /** Die Kacheln direkt vor der Prallwand, in die kein Zapfen fällt (der Frostbock steht dort). */

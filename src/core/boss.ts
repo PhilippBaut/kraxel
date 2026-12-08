@@ -3,7 +3,7 @@ import { TILE } from '../config.ts';
 import { moveBody, overlaps } from './collide.ts';
 import { damagePlayer } from './game.ts';
 import type { GameState } from './game.ts';
-import { FROST_STUN, stepFrostbock } from './frostbock.ts';
+import { FROST_STUN, FROST_TURN_GRACE, stepFrostbock } from './frostbock.ts';
 import { BOSS_FROSTBOCK } from './level.ts';
 import type { EntitySpawn } from './level.ts';
 import { clearDynamicIcicles } from './rockfall.ts';
@@ -210,9 +210,19 @@ export function bossTouch(s: GameState, b: BossState, t: Tuning, jumpHeld: boole
   if (!bossHittable(b) || p.mode === 'dead' || !overlaps(pb, b.body)) return [];
   if (b.phase === 'throw' && b.t < BOSS_THROW_GRACE - EPS) return []; // Schonfrist am Wurfbeginn
   const frost = b.kind === 'frostbock';
-  if (b.phase !== (frost ? 'dazed' : 'stunned')) return hurt(s, t); // der Enzian schützt hier über damagePlayer
   const pound = p.mode === 'pound';
   const stomp = pb.vy > 0 && s.playerPrevBottom <= b.body.y + STOMP_TOLERANCE;
+  if (b.phase !== (frost ? 'dazed' : 'stunned')) {
+    if (frost && b.phase === 'turn' && b.t < FROST_TURN_GRACE - EPS) return []; // Schonfrist am Anfang des Umdrehens: Kraxel kann sich aus dem Körper lösen
+    if (frost && b.invuln > 0) { // er blinkt noch vom Treffer: harmlos, Draufspringen federt nur ab
+      if (!stomp || pound) return [];
+      pb.vy = -(jumpHeld ? t.stompBounceHeld : t.stompBounce);
+      p.grounded = false;
+      p.jumpRising = false;
+      return [{ type: 'stomp', x: b.body.x + b.body.w / 2, y: b.body.y }];
+    }
+    return hurt(s, t); // der Enzian schützt hier über damagePlayer
+  }
   if (!pound && !stomp) return []; // Seitenberührung ist harmlos
   const events: GameEvent[] = [];
   if (!pound) {

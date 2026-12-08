@@ -3,7 +3,7 @@ import { STEP, TILE } from '../config.ts';
 import { BOSS_FLASH, BOSS_LIE, summitSpawn } from './boss.ts';
 import type { BossPhase } from './boss.ts';
 import {
-  FROST_CHARGE, FROST_CHARGE_STEP, FROST_ICICLES, FROST_PAW, FROST_PAW_STEP, FROST_STUN, FROST_TURN, frostIcicleColumns,
+  FROST_CHARGE, FROST_CHARGE_STEP, FROST_ICICLES, FROST_PAW, FROST_PAW_STEP, FROST_STUN, FROST_TURN, FROST_TURN_GRACE, frostIcicleColumns,
 } from './frostbock.ts';
 import { createGame, killPlayer, respawn } from './game.ts';
 import type { GameState } from './game.ts';
@@ -248,8 +248,25 @@ describe('Frostbock: Treffer', () => {
       const ev = runGame(s, [[{ jump: true }, steps(FROST_STUN) + 4]]);
       expect(ev.filter((e) => e.type === 'bossHit'), `Runde ${round}`).toEqual([{ type: 'bossHit', hits: round }]);
       expect(types(ev)).not.toContain('hurt');
-      }
+    }
     expect(boss(s).phase).toBe('defeated');
+  });
+  it('Review 4 bis zum Umdrehen: wer weiter den Sprung hält, wird erst getroffen, wenn er nicht mehr blinkt und die Schonfrist des Umdrehens um ist', () => {
+    // Wie beim Murmelkönig: Kraxel soll sich nach dem Stampfen lösen. Wer auf dem Kopf weiterhüpft, wird getroffen, sobald der Frostbock
+    // nicht mehr blinkt (`invuln` 0) und `FROST_TURN_GRACE` vorbei ist; vorher federt er nur ab.
+    const s = arena();
+    setPhase(s, 'dazed');
+    dropOnHead(s);
+    let hurtAt: { invuln: number; phase: BossPhase; t: number } | null = null;
+    for (let i = 0; i < steps(FROST_STUN + FROST_TURN + 1) && !hurtAt; i++) {
+      const before = { invuln: boss(s).invuln, phase: boss(s).phase, t: boss(s).t };
+      if (types(runGame(s, [[{ jump: true }, 1]])).includes('hurt')) hurtAt = before;
+    }
+    expect(boss(s).hits).toBe(1);
+    expect(hurtAt).not.toBeNull();
+    expect(hurtAt!.phase).not.toBe('dazed');
+    expect(hurtAt!.invuln).toBeLessThanOrEqual(STEP + 1e-9);
+    expect(hurtAt!.phase === 'turn' && hurtAt!.t < FROST_TURN_GRACE - 2 * STEP).toBe(false);
   });
   it('drei Treffer besiegen ihn; das Gipfelkreuz erscheint erst nach BOSS_LIE, nie im selben Schritt', () => {
     const s = arena();
@@ -281,6 +298,66 @@ describe('Frostbock: Treffer', () => {
     dropOnHead(s);
     until(s, () => boss(s).phase === 'defeated', 80);
     expect(s.rocks.filter((r) => r.dynamic && r.state !== 'gone')).toHaveLength(0);
+  });
+});
+
+describe('Frostbock: fair nach dem Stampfen', () => {
+  it('ein später Stampfer, danach sofort weg: kein hurt, auch wenn der Abprall im Umdrehen oder Scharren landet (I1)', () => {
+    for (const t0 of [1.0, 1.1, 1.2, 1.3, 1.4]) {
+      for (const vx of [-120, -60, 0, 60, 120]) {
+        const s = arena();
+        setPhase(s, 'dazed', t0);
+        placePlayer(s, Math.floor(bossCx(s) / TILE), 7);
+        s.player.body.x = bossCx(s) + (vx > 0 ? -8 : 8) - s.player.body.w / 2; // 8 px hinter der Mitte, aus Sicht der Anlaufrichtung
+        s.player.body.y = boss(s).body.y - s.player.body.h - 1; // landet im nächsten Schritt: der Stampfer fällt auf t0
+        s.player.body.vy = 100;
+        s.player.body.vx = vx;
+        s.playerPrevBottom = s.player.body.y + s.player.body.h;
+        const away = vx > 0 ? { left: true } : { right: true };
+        const ev = until(s, () => boss(s).phase === 'charge', steps(4), away).events; // bis zum nächsten Ansturm (dann ist er nicht mehr geschont)
+        expect(ev, `t0 ${t0} vx ${vx}`).toContainEqual({ type: 'bossHit', hits: 1 });
+        expect(types(ev), `t0 ${t0} vx ${vx}`).not.toContain('hurt');
+      }
+    }
+  });
+  it('blinkend und außerhalb von Benommen: Draufspringen federt ab, ohne Treffer; Seitenberührung ist harmlos', () => {
+    for (const phase of ['turn', 'paw'] as const) {
+      const s = arena();
+      setPhase(s, phase, FROST_TURN_GRACE + 0.05);
+      boss(s).invuln = 0.5;
+      dropOnHead(s);
+      const ev = runGame(s, [[{}, 30]]);
+      expect(types(ev), phase).toContain('stomp');
+      expect(types(ev), phase).not.toContain('hurt');
+      expect(boss(s).hits, phase).toBe(0);
+      const s2 = arena();
+      setPhase(s2, phase, FROST_TURN_GRACE + 0.05);
+      boss(s2).invuln = 0.5;
+      placePlayer(s2, 13, 10);
+      expect(types(runGame(s2, [[{}, 5]])), phase).not.toContain('hurt');
+    }
+  });
+  it('Schonfrist am Anfang des Umdrehens: erst danach tut Berührung weh (ohne Treffer, nicht blinkend)', () => {
+    const s = arena();
+    setPhase(s, 'turn');
+    placePlayer(s, 14, 10); // steht im Körper
+    expect(types(runGame(s, [[{}, steps(FROST_TURN_GRACE) - 3]]))).not.toContain('hurt');
+    expect(types(runGame(s, [[{}, 10]]))).toContain('hurt');
+  });
+  it('die Schonzeit endet immer vor dem nächsten Ansturm: kein Blinken im Ansturm, die Schonung schwächt ihn nicht', () => {
+    for (const hits of [0, 1]) {
+      for (let t0 = 0; t0 <= 1.4; t0 += 0.1) {
+        const s = arena();
+        s.player.enzian = 999;
+        boss(s).hits = hits;
+        setPhase(s, 'dazed', t0);
+        dropOnHead(s);
+        until(s, () => boss(s).phase === 'charge', steps(6));
+        expect(boss(s).phase, `hits ${hits} t0 ${t0}`).toBe('charge');
+        expect(boss(s).hits).toBe(hits + 1);
+        expect(boss(s).invuln, `hits ${hits} t0 ${t0}`).toBe(0);
+      }
+    }
   });
 });
 
