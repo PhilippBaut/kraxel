@@ -4,6 +4,7 @@
 import { expect } from 'vitest';
 import { STEP, TILE, VIEW_H } from '../config.ts';
 import { createCamera, stepCamera } from '../core/camera.ts';
+import type { CameraLock } from '../core/camera.ts';
 import type { EnemyState } from '../core/enemies.ts';
 import { createGame, stepGame } from '../core/game.ts';
 import type { GameState } from '../core/game.ts';
@@ -140,19 +141,24 @@ export function levelKit(L: LevelData, G: TileGrid) {
 /**
  * Spielt mit einem durchgehenden Eingabe-Takt (Sprung gilt nur beim ersten gehaltenen Schritt als gedrückt).
  * `camera`: echte Kamera mit Bildbreite `viewW`; Gegner werden dann nur im Bild aktiv, wie im Spiel.
+ * Ist die Tür einer Bosskampf-Arena zu, steht die Kamera wie in PlayScene fest auf der Arena (ohne Arena ändert sich nichts).
  */
 export function play(s: GameState, viewW = 512, camera = false) {
   const sampler = new InputSampler();
   const view = { w: viewW, h: VIEW_H };
   const levelPx = { w: s.level.width * TILE, h: s.level.height * TILE };
   const cam = createCamera(s.player, view, levelPx);
+  const lock = (): CameraLock | null => {
+    const a = s.arena;
+    return a?.closed ? { x0: a.x0 * TILE, x1: (a.x1 + 1) * TILE, floorY: s.boss?.floorY ?? levelPx.h } : null;
+  };
   const events: GameEvent[] = [];
   const step = (input: Partial<Held> = {}, n = 1): GameEvent[] => {
     const out: GameEvent[] = [];
     for (let i = 0; i < n; i++) {
       const ev = stepGame(s, sampler.sample(held(input)), DEFAULT_TUNING, camera ? { x: cam.x, w: viewW } : { x: 0, w: 512 }, STEP);
       if (ev.some((e) => e.type === 'respawn')) Object.assign(cam, createCamera(s.player, view, levelPx)); // wie PlayScene
-      stepCamera(cam, s.player, view, levelPx, STEP);
+      stepCamera(cam, s.player, view, levelPx, STEP, lock());
       out.push(...ev);
     }
     events.push(...out);

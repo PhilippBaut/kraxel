@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { WORLD2 } from '../maps/world2.ts';
 import { LEVEL_REVS, SAVE_KEY, SAVE_KEY_V1, defaultSave, loadSave, recordEdelweiss, recordResult, safeStorage, withLastNode, writeSave } from './save.ts';
+import { openedBetween, worldCleared } from './worldmap.ts';
 
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
 
@@ -200,8 +202,8 @@ describe('Speicherstand: Versionsliste LEVEL_REVS', () => {
   const stand = (extra: Record<string, unknown> = {}) => ({ ...defaultSave(), levels: { '1-1': rec(60), '1-F': rec(300), 'x-1': rec(7) }, levelRevs: { '1-F': 1 }, ...extra });
   const laden = (d: unknown, revs?: Readonly<Record<string, number>>) => loadSave({ getItem: () => JSON.stringify(d), setItem: () => {} }, revs);
 
-  it('die Tabelle enthält 1-F, 2-1, 2-2, 2-3 und 2-4', () => {
-    expect(LEVEL_REVS).toEqual({ '1-F': 1, '2-1': 1, '2-2': 1, '2-3': 1, '2-4': 1 });
+  it('die Tabelle enthält 1-F, 2-1, 2-2, 2-3, 2-4 und 2-F', () => {
+    expect(LEVEL_REVS).toEqual({ '1-F': 1, '2-1': 1, '2-2': 1, '2-3': 1, '2-4': 1, '2-F': 1 });
   });
   it('ein alter x-1-Eintrag ohne Fassung geht verloren, alles andere bleibt', () => {
     const d = laden(stand(), FAKE);
@@ -303,5 +305,33 @@ describe('Speicherstand: Fassung von 2-4 (echtes Level statt Platzhalter)', () =
   it('ein Stand mit 2-4-Eintrag in Fassung 1 behält ihn', () => {
     const d = laden(stand({ '1-F': 1, '2-1': 1, '2-2': 1, '2-3': 1, '2-4': 1 }));
     expect(d.levels['2-4']).toEqual(rec(4));
+  });
+});
+
+describe('Speicherstand: Fassung von 2-F (echte Festung statt Platzhalter)', () => {
+  const rec = (bestTime: number | null) => ({ bestTime, edelweiss: [false, false, false], completed: true, exits: { normal: true, secret: false } });
+  const welt2 = { '2-1': rec(90), '2-2': rec(100), '2-3': rec(110), '2-4': rec(120) };
+  const stand = (levelRevs: Record<string, number>) => ({ ...defaultSave(), levels: { '1-1': rec(60), ...welt2, '2-F': rec(3) }, levelRevs });
+  const laden = (d: unknown) => loadSave({ getItem: () => JSON.stringify(d), setItem: () => {} });
+  const ohne2F = { '1-F': 1, '2-1': 1, '2-2': 1, '2-3': 1, '2-4': 1 };
+
+  it('ein Stand mit 2-F-Eintrag ohne Fassung (Platzhalter-Sieg) verliert ihn; 1-1 und 2-1 bis 2-4 bleiben', () => {
+    const d = laden(stand(ohne2F));
+    expect(d.levels['2-F']).toBeUndefined();
+    expect(d.levels['1-1']).toEqual(rec(60));
+    for (const [id, r] of Object.entries(welt2)) expect(d.levels[id], id).toEqual(r);
+    expect(d.levelRevs['2-F']).toBe(1);
+  });
+  it('ein Stand mit 2-F-Eintrag in Fassung 1 behält ihn', () => {
+    const d = laden(stand({ ...ohne2F, '2-F': 1 }));
+    expect(d.levels['2-F']).toEqual(rec(3));
+  });
+  it('nach dem verworfenen Platzhalter-Sieg öffnet ein echter Sieg den Weg 2-F→teaser-2, und die Eiswelt ist geschafft (Band)', () => {
+    const vorher = laden(stand(ohne2F));
+    expect(vorher.levels['2-F']).toBeUndefined();
+    const nachher = recordResult(vorher, '2-F', 180, [false, false, false]).data;
+    const opened = openedBetween(WORLD2, vorher, nachher);
+    expect(opened.map((p) => `${p.from}→${p.to}`)).toEqual(['2-F→teaser-2']);
+    expect(worldCleared(WORLD2, opened)).toBe(true);
   });
 });
